@@ -3903,3 +3903,65 @@ data["memiro"] = {
 	["emote"] = "dance",
 	["file"] = dir.."memiro.wav",
 };
+
+-- Sonidos añadidos (sonidos dc)
+data["gatoRisa"] = {
+	["text"] =		"* gatoRisa *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."gatoRisa.mp3",
+};
+data["ranarisa"] = {
+	["text"] =		"* ranarisa *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."ranarisa.mp3",
+};
+data["gondor"] = {
+	["text"] =		"* gondor *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."gondor.mp3",
+};
+data["hayuno"] = {
+	["text"] =		"* hayuno *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."hayuno.mp3",
+};
+data["lohtioh"] = {
+	["text"] =		"* lohtioh *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."lohtioh.mp3",
+};
+data["orcosLOTR"] = {
+	["text"] =		"* orcosLOTR *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."orcosLOTR.mp3",
+};
+data["pajaro"] = {
+	["text"] =		"* pajaro *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."pajaro.mp3",
+};
+data["tension"] = {
+	["text"] =		"* tension *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."tension.mp3",
+};
+data["tevoymata"] = {
+	["text"] =		"* tevoymata *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."tevoymata.mp3",
+};
+data["toma"] = {
+	["text"] =		"* toma *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."toma.mp3",
+};
