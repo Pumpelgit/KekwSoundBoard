@@ -1,9 +1,14 @@
 ## Interface: 120001, 16001
 ## Title: KekwSoundBoard
-## Version: v1.1.1
-## Notes: /kekw list
-## OptionalDeps:
-## Dependencies:
-## SavedVariablesPerCharacter: Kekw_ignoreMode, Kekw_favorites
-## SavedVariables: Kekw_globalIgnoreMode, Kekw_minimapAngle
-KekwSoundBoard.xml
+## Notes: Soundboard for chat: say a phrase and everyone with the addon hears the sound. /kekw
+## Notes-esES: Botonera de sonidos: di una frase y quien tenga el addon oye el sonido. /kekw
+## Notes-esMX: Botonera de sonidos: di una frase y quien tenga el addon oye el sonido. /kekw
+## Version: v1.3.0
+## SavedVariablesPerCharacter: Kekw_ignoreMode, Kekw_favorites, Kekw_recent
+## SavedVariables: Kekw_globalIgnoreMode, Kekw_minimapAngle, Kekw_settings
+## IconTexture: Interface\AddOns\KekwSoundBoard\KekwSoundBoardMinimap.tga
+## AddonCompartmentFunc: KekwSoundBoard_OnAddonCompartmentClick
+KekwSoundBoardPkg.lua
+KekwSoundBoardData.lua
+KekwSoundBoard.lua
+KekwSoundBoardUI.lua

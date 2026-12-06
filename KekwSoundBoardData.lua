@@ -1,108 +1,31 @@
--- calling this function will blow up KekwSoundBoard
--- until the files are re-executed
-function Kekw_DisposeData()
-	KekwSoundBoard_extensions = nil;
-	KekwSoundBoard_eastereggs = nil;
-	KekwSoundBoard_data = nil;
-	KekwSoundBoard_new = nil;
-	KekwSoundBoard_about = nil;
-	KekwSoundBoard_help = nil;
-end
+-- KekwSoundBoard: textos de ayuda.
+local _, ns = ...
 
-KekwSoundBoard_emotes = {
-	"dance", "roar", "cheer", "flex", "threaten",
-	"kneel", "charge", "frown", "gasp", "cackle", "cry",
-	"open fire", "anger", "drool", "salute", "spit", "no",
-	"ready", "sexy", "laugh"
+ns.about = {
+	"|cff33ff99KekwSoundBoard|r: di una frase y quien tenga el addon oye el sonido.",
+	"/kekw help - todas las opciones",
+	"/kekw list - lista de sonidos",
+	"/kekw ui - abrir la ventana de sonidos",
 }
 
-KekwSoundBoard_ignoreZones = {
-	["Molten Core"] = true,
-	["Ahn'Qiraj"] = true,
-	["Blackwing Lair"] = true,
-	["Caverns of Time"] = true,
-	["Naxxramas"] = true,
-	["Onyxia's Lair"] = true,
-	["Ruins of Ahn'Qiraj"] = true,
-	["Zul'Gurub"] = true,
-}
-table.sort(KekwSoundBoard_ignoreZones);
-
-KekwSoundBoard_extensions = {
-	".mp3",
-	".wav",
-}
-
-KekwSoundBoard_credits = {
-	"KekwSoundBoard TCB Edition",
-	"Written by Trassik of Gul'dan",
-	"Props to the original LHCP Team, and those who have updated",
-	"PST Onilink for free gold.",
+ns.help = {
+	"/kekw NOMBRE - decir el sonido NOMBRE (también /NOMBRE si está libre)",
+	"/kekw play NOMBRE - escucharlo solo tú",
+	"/kekw ui - abrir la ventana de sonidos (/kekw options: sus opciones)",
+	"/kekw stop - parar los sonidos en tu juego",
+	"/kekw stopall - parar tus sonidos también para los demás",
+	"/kekw random - decir un sonido al azar",
+	"/kekw quiet - no reproducir sonidos",
+	"/kekw ignore - no reproducir sonidos ni mostrar sus mensajes",
+	"/kekw unignore - volver a reproducir todo",
+	"/kekw toggle - alternar normal / silencio / ignorar",
+	"/kekw pvp - activar o desactivar los sonidos de la otra facción",
+	"/kekw nsfw - reproducir los sonidos NSFW (/kekw sfw para quitarlos)",
+	"/kekw raidignore - activar o desactivar los sonidos dentro de bandas",
+	"/kekw global - usar las mismas opciones en todos tus personajes",
+	"/kekw status - ver las opciones actuales",
 }
 
-KekwSoundBoard_about = {
-	"This is a sound/emote modification. Others with KekwSoundBoard installed will hear your Kekw emotes",
-	"/kekw help - get extended help",
-	"/kekw list - list all emotes",
-	"/kekw ignore - ignore Kekw",
+ns.credits = {
+	"KekwSoundBoard, basado en LeeroyHillCatsPower (Trassik de Gul'dan y el equipo LHCP).",
 }
-
-KekwSoundBoard_help = {
-	"/kekw ui - open the sound browser",
-	"/kekw toggle - toggle ignore mode",
-	"/kekw quiet - do not play sounds",
-	"/kekw unignore - play sounds and show emotes",
-	"/kekw pvp - don't play sounds from opposing faction",
-	"/kekw nospam - hide spammed emotes",
-	"/kekw nsfw - play NSFW sounds",
-	"/kekw sfw - don't play NSFW sounds",
-	"/kekw play EMOTE - privately play emote",
-	"/kekw global - toggle global preferences",
-	"/kekw toggle - toggle between the principal ignore modes",
-	"/kekw raidignore - toggle raid ignore (don't play events in raid)",
-}
-local _G = _G
-
-local pairs = _G.pairs
-
-local musicQueue = {}
-
-local soundFileQueue = {}
-
-local playMusic = _G.PlayMusic
-
-_G.PlayMusic = function(file)
-
-musicQueue[file] = true
-
-end
-
-local playSoundFile = _G.PlaySoundFile
-
-_G.PlaySoundFile = function(file)
-
-soundFileQueue[file] = true
-
-end
-
-local soundFrame = _G.CreateFrame("Frame")
-
-soundFrame:SetScript("OnUpdate",function()
-
-for file in pairs(musicQueue) do
-
-playMusic(file)
-
-musicQueue[file] = nil
-
-end
-
-for file in pairs(soundFileQueue) do
-
-playSoundFile(file)
-
-soundFileQueue[file] = nil
-
-end
-
-end)

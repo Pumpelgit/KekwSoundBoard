@@ -1,726 +1,693 @@
--- KekwSoundBoard Extended
+-- KekwSoundBoard: núcleo. Lee las frases de /decir y reproduce su sonido.
+local addonName, ns = ...
 
+-- Opciones guardadas como bits en Kekw_ignoreMode (mismos valores que la versión antigua).
+local IGNORE_ENEMY  = 2   -- no reproducir lo que dice la otra facción
+local IGNORE_SOUNDS = 4   -- no reproducir sonidos
+local IGNORE_EMOTES = 8   -- no mostrar las líneas "Nombre invoca..."
+local PLAY_NSFW     = 16  -- reproducir los sonidos marcados como NSFW
+local IGNORE_RAID   = 32  -- nada dentro de bandas
 
-local _G = getfenv(0);
+local SOUND_COOLDOWN = 2  -- segundos mínimos entre sonidos de otros jugadores
+local STOP_FADE_MS = 400
+local MAX_RECENT = 15
+local EXTENSIONS = { ".mp3", ".ogg", ".wav" }
 
+-- Frase que dice quien para su propio sonido para los demás.
+-- Cada cliente solo para los sonidos que inició ese mismo jugador.
+local STOP_TEXT = "* stops the music *"
+local STOP_MSG = " para su sonido."
 
-Kekw_timeTilNext = 0;		-- throttle sound spamming
-Kekw_emoteTime = 0;		-- throttle emote spamming
-Kekw_globalIgnoreMode = false;  -- make prefs global
-Kekw_ignoreMode = 0;		-- ignore mode
-Kekw_factionText = nil;		-- player's faction name
-Kekw_isEnabled = false;		-- disable parsing when not in world
-Kekw_debug = false;		-- print debug statements
-
-Kekw_IGNORE_SPAM = 2^0;		-- ignore repeated emotes
-Kekw_IGNORE_ENEMY = 2^1;	-- ignore opposing faction Kekw
-Kekw_IGNORE_SOUNDS = 2^2;	-- don't play sounds
-Kekw_IGNORE_EMOTES = 2^3;	-- don't fire emotes
-Kekw_PLAY_NSFW = 2^4;		-- ignore NSFW Kekw
-Kekw_IGNORE_RAID = 2^5;		-- ignore Kekw when in raid
-
-Kekw_events = {			-- Kekw event function hooks
+ns.CHANNELS = {
+	{ id = "Master", label = "General" },
+	{ id = "SFX", label = "Efectos" },
+	{ id = "Music", label = "Música" },
+	{ id = "Dialog", label = "Diálogo" },
+	{ id = "Ambience", label = "Ambiente" },
 }
 
-Kekw_eggs = {			-- Kekw easter egg hooks
+local DEFAULT_SETTINGS = {
+	channel = "Master",
+	oneAtATime = true,
+	hideMinimap = false,
 }
 
-Kekw_phrases = nil;		-- Kekw phrase index
-
-
-Kekw_skipEvent = nil;		-- event name to skip
-Kekw_lastEmote = nil;		-- last emote, for emote antispam
-Kekw_skipText = nil;		-- event text to skip
-
-Kekw_actionList = nil;		-- list of Kekw actions for /kekw list
-
-Kekw_Orig_ChatFrame_OnEvent = nil;
-
+local phrases = {}        -- texto del chat -> clave del sonido
+local playablePath = {}   -- clave -> ruta que el juego aceptó
+local nextSoundTime = 0
+local enemyTextKey        -- "AllianceEnemyText" o "HordeEnemyText", se resuelve tarde
+local commandList         -- líneas de /kekw list
+local slashRegistered = false
+local active = {}         -- sonidos sonando: { handle, key, sender, mine }
+local ticker
+local listeners = {}
 
 ---
---- Init
+--- Utilidades
 ---
 
-function Kekw_MakeSlashCmd(name,cmd,i,slashList)
-	cmd = "/"..cmd;
-	
-	if slashList and slashList[cmd] then
-		return false;
+local function Print(text, r, g, b)
+	DEFAULT_CHAT_FRAME:AddMessage(text, r, g, b)
+end
+ns.Print = Print
+
+local function PrintLines(lines)
+	for _, line in ipairs(lines) do
+		Print(line)
 	end
-	
-	_G["SLASH_"..name..i] = cmd;
-	
-	return true;
 end
 
-function Kekw_GetSlashList()
-	local timeout = time() + 10;
-	local slashList = {};
-	for key,_ in pairs(_G.SlashCmdList) do
-		local i = 1;
-		local name = "SLASH_"..key..i;
-		while _G[name] do
-			slashList[_G[name]] = key;
-			i = i+1;
-			name = "SLASH_"..key..i;
+local function Debug(...)
+	if not ns.debug then return end
+	local parts = {}
+	for i = 1, select("#", ...) do
+		parts[#parts + 1] = tostring((select(i, ...)))
+	end
+	Print("|cff888888Kekw:|r " .. table.concat(parts, " "))
+end
+
+-- La UI se suscribe para enterarse de cambios (sonidos, opciones, recientes).
+function ns.OnChange(callback)
+	listeners[#listeners + 1] = callback
+end
+
+local function Notify()
+	for _, callback in ipairs(listeners) do
+		callback()
+	end
+end
+
+local function GetMode()
+	if type(Kekw_globalIgnoreMode) == "number" then
+		return Kekw_globalIgnoreMode
+	end
+	return Kekw_ignoreMode or 0
+end
+
+local function SetMode(mode)
+	Kekw_ignoreMode = mode
+	if type(Kekw_globalIgnoreMode) == "number" then
+		Kekw_globalIgnoreMode = mode
+	end
+	Notify()
+end
+
+local function Has(flag)
+	return bit.band(GetMode(), flag) ~= 0
+end
+
+local function SetFlag(flag, on)
+	local mode = GetMode()
+	if on then
+		mode = bit.bor(mode, flag)
+	else
+		mode = bit.band(mode, bit.bnot(flag))
+	end
+	SetMode(mode)
+end
+
+local function InRaidInstance()
+	local inInstance, instanceType = IsInInstance()
+	return inInstance and instanceType == "raid"
+end
+
+-- La facción puede ser nil justo al entrar al juego: se pide cuando hace falta.
+local function GetEnemyTextKey()
+	if not enemyTextKey then
+		local faction = UnitFactionGroup("player")
+		if faction == "Alliance" or faction == "Horde" then
+			enemyTextKey = faction .. "EnemyText"
 		end
 	end
-
-	return slashList;
+	return enemyTextKey
 end
 
-function Kekw_Init()
-	-- need to register chat events here - because they are fired
-	-- in the order they were registered
-	
-	-- register additional events
-	Kekw_events["CHAT_MSG_SAY"] = Kekw_PlayIncomingText;
-	Kekw_events["CHAT_MSG_TEXT_EMOTE"] = Kekw_HandleTextEmote;
-	Kekw_events["PLAYER_LEAVING_WORLD"] = Kekw_Disable;
-	Kekw_events["PLAYER_ENTERING_WORLD"] = Kekw_Enable;
-
-	-- actually hook up all events
-	Kekw_HookEvents();
-
-	
-end
-
-function Kekw_Enable()
-	Kekw_isEnabled = true;
-end
-
-function Kekw_Disable()
-	Kekw_isEnabled = false;
-end
-
-function Kekw_LoadEEgg(key,value,abortTime)
-	if time() > abortTime then error("Kekw load stalled on "..key); end
-	
-	if value["event"] ~= nil
-	  and value["text"] ~= nil
-	  and value["file"] ~= nil then
-	  	
-	  	local ev = value["event"];
-		
-	  	if Kekw_eggs[ev] == nil then
-			Kekw_events[ev] = Kekw_DoEgg;
-			Kekw_eggs[ev] = {};
-		end
-	  	
-		table.insert(Kekw_eggs[ev],key);
-	end
-end
-
-function Kekw_LoadDataText(key,value,abortTime)
-	if time() > abortTime then error("Kekw load stalled on "..key); end
-	
-	if value["text"] ~= nil and value["file"] ~= nil then
-		local txts = {
-			value["text"],
-			value[Kekw_factionText],
-			value["alttext"]
-		};
-		
-		for i,t in ipairs(txts) do
-			if t ~= nil and string.len(t) > 0 then
-				Kekw_phrases[t] = key;
+local function BuildPhrases()
+	local enemyKey = GetEnemyTextKey()
+	for key, entry in pairs(ns.data) do
+		local texts = { entry.text, entry.alttext, enemyKey and entry[enemyKey] }
+		for i = 1, 3 do
+			local text = texts[i]
+			if type(text) == "string" and text ~= "" then
+				phrases[text] = key
 			end
 		end
 	end
+	return enemyKey ~= nil
 end
 
-function Kekw_LoadDataCmd(key,value,abortTime)
-	if time() > abortTime then error("Kekw load stalled on cmd "..key); end
-	
-	local name = "KEKW"..key;
-	_G.SlashCmdList[name] = function() Kekw_SayOutgoingEmote(key) end;
-	
-	local i = 1;
-	_= Kekw_MakeSlashCmd(name,key,i,slashList)
-	  or Kekw_Print("Kekw register /"..key.." failed",1,.3,.3);
-	
-	i = i+1;
-	
-	-- add slash aliases
-	local j = 1;
-	local cmd = value["cmd"..j];
-	while cmd ~= nil do
-		_= Kekw_MakeSlashCmd(name,cmd,i)
-		  or Kekw_Print("Kekw register /"..cmd.." failed",1,.3,.3);
-		
-		i = i+1;
-		j = j+1;
-		cmd = value["cmd"..j];
+local function FindKey(name)
+	if not name or name == "" then return nil end
+	if ns.data[name] then return name end
+	local lower = string.lower(name)
+	for key in pairs(ns.data) do
+		if string.lower(key) == lower then return key end
+	end
+end
+ns.FindKey = FindKey
+
+local function AddRecent(key)
+	local recent = Kekw_recent
+	for i = #recent, 1, -1 do
+		if recent[i] == key then table.remove(recent, i) end
+	end
+	table.insert(recent, 1, key)
+	while #recent > MAX_RECENT do
+		table.remove(recent)
 	end
 end
 
-function Kekw_Load()
-	local t0 = time();
-	local abortTime = t0 + 10;
-	
-	local slashList = Kekw_GetSlashList();
+---
+--- Sonido
+---
 
-	Kekw_phrases = {};
-	
-	-- generate all the slash commands!
-	if KekwSoundBoard_data then
-		for key,value in pairs(KekwSoundBoard_data) do
-			Kekw_LoadDataCmd(key,value,abortTime);
+local function PruneActive()
+	for i = #active, 1, -1 do
+		if not C_Sound.IsPlaying(active[i].handle) then
+			table.remove(active, i)
 		end
 	end
-	
-	-- index the easter eggs
-	if KekwSoundBoard_eastereggs then
-		for key,value in pairs(KekwSoundBoard_eastereggs) do
-			Kekw_LoadEEgg(key,value,abortTime);
-		end
+	if #active == 0 and ticker then
+		ticker:Cancel()
+		ticker = nil
 	end
-	
-	-- TODO get player faction
-	Kekw_factionText = UnitFactionGroup("player").."EnemyText";
-	
-	-- index the phrases
-	if KekwSoundBoard_data then
-		for key,value in pairs(KekwSoundBoard_data) do
-			Kekw_LoadDataText(key,value,abortTime);
-		end
-	end
-	
-	local dt = time() - t0;
-	
-	Kekw_Print("KekwSoundBoard loaded. "
-	  .."Type /kekw for more info.",0,1,0);
-	Kekw_Debug("Kekw load took ",t0," seconds.");
-	
-	Kekw_ShowStatus();
 end
 
-function Kekw_HookAllChatFrames()
-	if Sea then
-		Kekw_Debug("Using Sea library to hook ",
-		  NUM_CHAT_WINDOWS," chat windows");
-		
-		for i=1,NUM_CHAT_WINDOWS do
-			Sea.util.hook("ChatFrame"..i,"Kekw_ChatFrame_OnEvent","hide","OnEvent");
+local function Watch()
+	if not ticker then
+		ticker = C_Timer.NewTicker(0.5, function()
+			local before = #active
+			PruneActive()
+			if #active ~= before then Notify() end
+		end)
+	end
+end
+
+-- Para en tu cliente los sonidos que cumplan `match` (o todos).
+local function StopWhere(match)
+	local stopped = 0
+	for i = #active, 1, -1 do
+		local sound = active[i]
+		if not match or match(sound) then
+			StopSound(sound.handle, STOP_FADE_MS)
+			table.remove(active, i)
+			stopped = stopped + 1
 		end
+	end
+	if stopped > 0 then Notify() end
+	return stopped
+end
+
+function ns.StopAll()
+	return StopWhere(nil)
+end
+
+local function TryPlay(path)
+	local willPlay, handle = PlaySoundFile(path, Kekw_settings.channel)
+	if willPlay then return handle or true end
+end
+
+local function PlayEntrySound(key, sender, mine)
+	local entry = ns.data[key]
+	if not entry or not entry.file then return false end
+
+	if Kekw_settings.oneAtATime then
+		StopWhere(nil)
+	end
+
+	local handle
+	local known = playablePath[key]
+	if known then
+		handle = TryPlay(known)
 	else
-		local ChatFrame_Orig_OnEvent = ChatFrame_OnEvent;
-		ChatFrame_OnEvent = function(event)
-			if Kekw_ChatFrame_OnEvent(event) then
-				return ChatFrame_Orig_OnEvent(event);
+		local candidates = { entry.file }
+		if not string.find(string.lower(entry.file), "%.%a%a%a$") then
+			for _, ext in ipairs(EXTENSIONS) do
+				candidates[#candidates + 1] = entry.file .. ext
+			end
+		end
+		for _, path in ipairs(candidates) do
+			handle = TryPlay(path)
+			if handle then
+				playablePath[key] = path
+				break
+			end
+		end
+	end
+
+	if not handle then
+		Debug("no se pudo reproducir", entry.file)
+		return false
+	end
+	if type(handle) == "number" then
+		active[#active + 1] = { handle = handle, key = key, sender = sender, mine = mine }
+		Watch()
+		Notify()
+	end
+	return true
+end
+
+-- Lista de lo que suena ahora, la más reciente primero.
+function ns.GetActive()
+	PruneActive()
+	local list = {}
+	for i = #active, 1, -1 do
+		list[#list + 1] = active[i]
+	end
+	return list
+end
+
+function ns.HasOwnActive()
+	PruneActive()
+	for _, sound in ipairs(active) do
+		if sound.mine then return true end
+	end
+	return false
+end
+
+local function SoundAllowed(entry)
+	if Has(IGNORE_SOUNDS) then return false end
+	if entry.nsfw and not Has(PLAY_NSFW) then return false end
+	return true
+end
+
+---
+--- Frases que llegan por /decir
+---
+
+local function IsOwnName(sender)
+	return Ambiguate(sender, "short") == UnitName("player")
+end
+
+-- Devuelve la clave, la entrada y si hay que mostrar la línea "Nombre invoca...".
+-- Se usa también desde el filtro del chat, así que no puede tener efectos.
+local function Classify(text)
+	if issecretvalue(text) then return nil end
+	local key = phrases[text]
+	if not key then return nil end
+	local entry = ns.data[key]
+	if not entry then return nil end
+
+	if Has(IGNORE_RAID) and InRaidInstance() then return nil end
+	local enemyKey = GetEnemyTextKey()
+	if enemyKey and entry[enemyKey] == text and Has(IGNORE_ENEMY) then return nil end
+
+	local showLine = entry.msg ~= nil and not Has(IGNORE_EMOTES)
+	return key, entry, showLine
+end
+
+local function ShowLine(sender, msg)
+	local info = ChatTypeInfo["EMOTE"]
+	Print(Ambiguate(sender, "short") .. msg, info.r, info.g, info.b)
+end
+
+local function OnSay(text, sender)
+	if issecretvalue(text) or issecretvalue(sender) then return end
+
+	if text == STOP_TEXT then
+		local stopped = StopWhere(function(sound) return sound.sender == sender end)
+		if stopped > 0 and not Has(IGNORE_EMOTES) then
+			ShowLine(sender, STOP_MSG)
+		end
+		return
+	end
+
+	local key, entry, showLine = Classify(text)
+	if not key then return end
+	Debug("frase", key, "de", sender)
+
+	if showLine then
+		ShowLine(sender, entry.msg)
+	end
+
+	local mine = IsOwnName(sender)
+	-- Tus propios sonidos no esperan al tiempo entre sonidos.
+	if SoundAllowed(entry) and (mine or GetTime() >= nextSoundTime) then
+		if PlayEntrySound(key, sender, mine) and not mine then
+			nextSoundTime = GetTime() + SOUND_COOLDOWN
+		end
+	end
+end
+
+-- Oculta la frase original de /decir cuando se muestra la línea sustituta.
+local function SayFilter(_, _, text, sender)
+	if issecretvalue(text) or issecretvalue(sender) then return false end
+	if text == STOP_TEXT then
+		return not Has(IGNORE_EMOTES)
+	end
+	local key, _, showLine = Classify(text)
+	return key ~= nil and showLine == true
+end
+
+---
+--- Enviar y parar
+---
+
+local function PlayLocal(name)
+	local key = FindKey(name)
+	if not key then
+		Print("KekwSoundBoard: no existe ese sonido. Mira /kekw list.", 1, 0.3, 0.3)
+		return
+	end
+	local entry = ns.data[key]
+	if entry.nsfw and not Has(PLAY_NSFW) then
+		Print("KekwSoundBoard: ese sonido es NSFW (actívalos en Opciones o con /kekw nsfw).", 1, 0.8, 0.2)
+		return
+	end
+	AddRecent(key)
+	PlayEntrySound(key, nil, false)
+end
+ns.PlayLocal = PlayLocal
+
+local function ChatBlocked()
+	if C_ChatInfo.InChatMessagingLockdown() then
+		Print("KekwSoundBoard: el juego no deja enviar mensajes ahora mismo.", 1, 0.8, 0.2)
+		return true
+	end
+	return false
+end
+
+local function SayPhrase(name)
+	local key = FindKey(name)
+	if not key then
+		Print("KekwSoundBoard: no existe /" .. tostring(name) .. ". Mira /kekw list.", 1, 0.3, 0.3)
+		return
+	end
+	local entry = ns.data[key]
+
+	-- Sin frase no hay nada que decir: se reproduce solo para ti.
+	if type(entry.text) ~= "string" or entry.text == "" or ChatBlocked() then
+		PlayLocal(key)
+		return
+	end
+
+	AddRecent(key)
+	C_ChatInfo.SendChatMessage(entry.text, "SAY")
+	if entry.emote then
+		C_ChatInfo.PerformEmote(string.upper(entry.emote), nil, true)
+	end
+	Notify()
+end
+ns.SayPhrase = SayPhrase
+
+function ns.SayRandom(keys)
+	if not keys or #keys == 0 then return end
+	SayPhrase(keys[math.random(#keys)])
+end
+
+-- Para tus sonidos en tu cliente y, si alguno salió por /decir, también en el de los demás.
+function ns.StopMineForEveryone()
+	local hadOwn = ns.HasOwnActive()
+	StopWhere(function(sound) return sound.mine end)
+	if hadOwn and not ChatBlocked() then
+		C_ChatInfo.SendChatMessage(STOP_TEXT, "SAY")
+	end
+end
+
+---
+--- Opciones (las usan /kekw y la pestaña Opciones de la ventana)
+---
+
+local function ToggleGlobal(on)
+	if on then
+		Kekw_globalIgnoreMode = Kekw_ignoreMode or 0
+	elseif type(Kekw_globalIgnoreMode) == "number" then
+		Kekw_ignoreMode = Kekw_globalIgnoreMode
+		Kekw_globalIgnoreMode = false
+	end
+	Notify()
+end
+
+ns.options = {
+	{ label = "Reproducir sonidos",
+	  get = function() return not Has(IGNORE_SOUNDS) end,
+	  set = function(on) SetFlag(IGNORE_SOUNDS, not on); if not on then ns.StopAll() end end },
+	{ label = "Mostrar los mensajes (\"Nombre invoca...\")",
+	  get = function() return not Has(IGNORE_EMOTES) end,
+	  set = function(on) SetFlag(IGNORE_EMOTES, not on) end },
+	{ label = "Un sonido a la vez (el nuevo para el anterior)",
+	  get = function() return Kekw_settings.oneAtATime end,
+	  set = function(on) Kekw_settings.oneAtATime = on; Notify() end },
+	{ label = "Escuchar a la otra facción",
+	  get = function() return not Has(IGNORE_ENEMY) end,
+	  set = function(on) SetFlag(IGNORE_ENEMY, not on) end },
+	{ label = "Sonidos dentro de bandas",
+	  get = function() return not Has(IGNORE_RAID) end,
+	  set = function(on) SetFlag(IGNORE_RAID, not on) end },
+	{ label = "Sonidos NSFW",
+	  get = function() return Has(PLAY_NSFW) end,
+	  set = function(on) SetFlag(PLAY_NSFW, on) end },
+	{ label = "Mismas opciones en todos mis personajes",
+	  get = function() return type(Kekw_globalIgnoreMode) == "number" end,
+	  set = ToggleGlobal },
+	{ label = "Botón en el minimapa",
+	  get = function() return not Kekw_settings.hideMinimap end,
+	  set = function(on) Kekw_settings.hideMinimap = not on; Notify() end },
+}
+
+function ns.GetChannelLabel()
+	for _, channel in ipairs(ns.CHANNELS) do
+		if channel.id == Kekw_settings.channel then return channel.label end
+	end
+	return Kekw_settings.channel
+end
+
+function ns.NextChannel()
+	local index = 1
+	for i, channel in ipairs(ns.CHANNELS) do
+		if channel.id == Kekw_settings.channel then index = i end
+	end
+	Kekw_settings.channel = ns.CHANNELS[index % #ns.CHANNELS + 1].id
+	Notify()
+end
+
+---
+--- Comandos de barra
+---
+
+local function CollectUsedSlashCommands()
+	local used = {}
+	for name in pairs(SlashCmdList) do
+		local i = 1
+		local cmd = _G["SLASH_" .. name .. i]
+		while cmd do
+			used[string.lower(cmd)] = true
+			i = i + 1
+			cmd = _G["SLASH_" .. name .. i]
+		end
+	end
+	-- Emotes del juego (/dance, /victory...): no se tapan.
+	for i = 1, (MAXEMOTEINDEX or 800) do
+		for j = 1, 6 do
+			local cmd = _G["EMOTE" .. i .. "_CMD" .. j]
+			if cmd then used[string.lower(cmd)] = true end
+		end
+	end
+	return used
+end
+
+local function RegisterSoundCommands()
+	if slashRegistered then return end
+	slashRegistered = true
+
+	local used = CollectUsedSlashCommands()
+	local skipped = {}
+	for key, entry in pairs(ns.data) do
+		local id = "KEKWSB_" .. key
+		local index = 0
+		local names = { key }
+		local j = 1
+		while entry["cmd" .. j] do
+			names[#names + 1] = entry["cmd" .. j]
+			j = j + 1
+		end
+		for _, name in ipairs(names) do
+			local cmd = "/" .. string.lower(name)
+			if used[cmd] then
+				skipped[#skipped + 1] = name
 			else
-				return;
+				index = index + 1
+				_G["SLASH_" .. id .. index] = cmd
+				used[cmd] = true
 			end
 		end
+		if index > 0 then
+			SlashCmdList[id] = function() SayPhrase(key) end
+		end
+	end
+	if #skipped > 0 then
+		table.sort(skipped)
+		Debug("comandos ocupados, usa /kekw NOMBRE:", table.concat(skipped, ", "))
 	end
 end
 
-function Kekw_HookEvents()
-	for key,value in pairs(Kekw_events) do
-		BH_core:RegisterEvent(key);
-		--DEFAULT_CHAT_FRAME:AddMessage(key)
+local function ShowStatus()
+	if Has(IGNORE_SOUNDS) and Has(IGNORE_EMOTES) then
+		Print("Kekw: ignorando sonidos y mensajes", 0, 1, 0)
+	elseif Has(IGNORE_SOUNDS) then
+		Print("Kekw: modo silencio (sin sonidos)", 0, 1, 0)
 	end
+	if Has(IGNORE_ENEMY) then Print("Kekw: ignorando a la otra facción", 0, 1, 0) end
+	if Has(PLAY_NSFW) then Print("Kekw: sonidos NSFW activados", 0, 1, 0) end
+	if Has(IGNORE_RAID) then Print("Kekw: sin sonidos dentro de bandas", 0, 1, 0) end
+	if type(Kekw_globalIgnoreMode) == "number" then Print("Kekw: opciones globales (todos tus personajes)", 0, 1, 0) end
 end
 
-function Kekw_UnhookEvents()
-	for key,value in pairs(Kekw_events) do
-		BH_core:UnregisterEvent(key);
+local function List()
+	if not commandList then
+		local names = {}
+		for key, entry in pairs(ns.data) do
+			names[#names + 1] = key
+			local j = 1
+			while entry["cmd" .. j] do
+				names[#names + 1] = entry["cmd" .. j]
+				j = j + 1
+			end
+		end
+		table.sort(names, function(a, b) return string.lower(a) < string.lower(b) end)
+		commandList = {}
+		local line = ""
+		for _, name in ipairs(names) do
+			if string.len(line) + string.len(name) > 60 then
+				commandList[#commandList + 1] = line
+				line = ""
+			end
+			line = line .. " " .. name
+		end
+		commandList[#commandList + 1] = line
 	end
+	Print("KekwSoundBoard: " .. #commandList .. " líneas de sonidos", 1, 0.82, 0.25)
+	PrintLines(commandList)
 end
 
----
---- Intercept says
----
+local function SetQuiet()
+	SetFlag(IGNORE_SOUNDS, true)
+	SetFlag(IGNORE_EMOTES, false)
+	ns.StopAll()
+	Print("Kekw: modo silencio (sin sonidos)")
+end
 
+local function SetIgnore()
+	SetFlag(IGNORE_SOUNDS, true)
+	SetFlag(IGNORE_EMOTES, true)
+	ns.StopAll()
+	Print("Kekw: ignorando sonidos y mensajes")
+end
 
-function Kekw_HandleTextEmote(event,arg1,arg2)
-	if not Kekw_isEnabled then
-		return nil;
-	end
-	
-	if not Kekw_IgnoreSpam() then
-		return;
-	end
-	
-	Kekw_Debug("HandleTextEmote ",event," ",arg1);
-	
-	
-	local now = time();
-	if Kekw_lastEmote and now >= Kekw_emoteTime then
-		Kekw_lastEmote = nil;
-	end
-	
-	Kekw_emoteTime = now + 5;
-	
-	if Kekw_lastEmote and string.find(arg1,Kekw_lastEmote) then
+local function SetUnignore()
+	SetFlag(IGNORE_SOUNDS, false)
+	SetFlag(IGNORE_EMOTES, false)
+	Print("Kekw: reproduciendo todo")
+end
 
-		Kekw_skipEvent = event;
-		-- filter this text from the screen
-		Kekw_skipText = arg1;
-		Kekw_Debug("Skip ",event," ",arg1);
+local function Toggle()
+	if Has(IGNORE_EMOTES) then
+		SetUnignore()
+	elseif Has(IGNORE_SOUNDS) then
+		SetIgnore()
 	else
-		for _,emote in ipairs(KekwSoundBoard_emotes) do
-			if string.find(arg1,emote) then
-				Kekw_lastEmote = emote;
-				Kekw_Debug("Last emote ",emote);
-				return;
-			end
+		SetQuiet()
+	end
+end
+
+local commands = {
+	[""] = function() PrintLines(ns.credits); PrintLines(ns.about) end,
+	help = function() PrintLines(ns.about); PrintLines(ns.help) end,
+	list = List,
+	ui = function() ns.ToggleSoundBrowser() end,
+	options = function() ns.ShowOptions() end,
+	play = PlayLocal,
+	stop = function() ns.StopAll() end,
+	stopall = function() ns.StopMineForEveryone() end,
+	random = function()
+		local keys = {}
+		for key, entry in pairs(ns.data) do
+			if not entry.nsfw or Has(PLAY_NSFW) then keys[#keys + 1] = key end
 		end
-	end
-end
-
--- returns new file location if it has been better established
-function Kekw_PlaySoundFile(file)
-	if not Kekw_isEnabled then
-		return nil;
-	end
-	
-	if not file then
-		return nil;
-	end
-
-	Kekw_Debug("Playing ",file);
-	if PlaySoundFile(file) == 1 then
-		return file;
-	end
-	
-	local newfile;
-	for i,ext in ipairs(KekwSoundBoard_extensions) do
-		newfile = file..ext;
-		Kekw_Debug("Playing ",newfile);
-		if PlaySoundFile(newfile) == 1 then
-			return newfile;
-		end
-	end
-	
-	Kekw_Debug("Error playing ",file);
-	return file;
-end
-
-function Kekw_SayOutgoingEmote(key)
-	local emote = KekwSoundBoard_data[key];
-
-	if emote == nil then return; end
-	
-	SendChatMessage(emote["text"], "SAY");
-end
-
-function Kekw_PlayIncomingText(event, arg1,arg2)
-	if not Kekw_isEnabled then
-		return nil;
-	end
-	
-	Kekw_Debug("PlayIncomingText ",event," ",arg1);
-	
-	local key = Kekw_phrases[arg1];
-	
-	Kekw_PlayIncomingEmote(key,event,arg1,arg2);
-end
-
-function Kekw_PlayIncomingEmote(key,event,arg1,arg2)
-	local emote = KekwSoundBoard_data[key];
-	local selfplay = arg1 == nil; -- indicates self-play
-	
-	if emote == nil then return; end
-	
-	local emoteinfo = ChatTypeInfo["EMOTE"];
-
-	if not selfplay then
-		Kekw_skipEvent = event; -- skip the "say"
-		Kekw_skipText = arg1;
-
-		Kekw_Debug("Skipping ",event," ",arg1);
-	end
-	
-	if Kekw_RaidIgnore() and Kekw_PlayerIsInRaidInstance() then
-		Kekw_Debug("Raid ignoring ",key);
-		return;
-	end
-	
-	if emote["msg"] then
-		if selfplay or Kekw_PlayEmotes() then
-			Kekw_Print(arg2..emote["msg"],
-			  emoteinfo.r, emoteinfo.g, emoteinfo.b);
-		end
-	end
-	
-	if emote["emote"] then
-		if selfplay or Kekw_PlayEmotes() then
-			DoEmote(emote["emote"]);
-		end
-	end
-	
-	if emote["file"] then
-		if time() >= Kekw_timeTilNext and Kekw_PlaySounds() then
-			if emote["nsfw"] and not Kekw_PlayNsfw() then
-				-- not playing NSFW
-				return;
-			end
-			
-			-- compare text to the opposing faction text
-			-- if match, then this emote came from an enemy
-			if (not Kekw_PlayEnemy())
-			  and emote[Kekw_factionText] == arg1 then
-				-- ignoring enemy emotes
-				return;
-			end
-			
-		  	emote["file"] = Kekw_PlaySoundFile(emote["file"]);
-			Kekw_timeTilNext = time() + 2;
-			-- minimum 2 seconds between all emotes
-		end
-	end
-end
-
-function Kekw_PlayerIsInRaidInstance()
-	local zone = GetRealZoneText();
-
-	return KekwSoundBoard_ignoreZones[zone];
-end
-
-function Kekw_DoEgg()
-	Kekw_Debug("Egg ",event," ",arg1);
-	
-	local egg = Kekw_eggs[event];
-	
-	if not egg or not arg1 then return; end
-	
-	for i,sound in ipairs(egg) do
-		if egg["text"] and string.find( arg1, egg["text"]) then
-			egg["file"] = Kekw_PlaySoundFile(egg["file"]);
-		end
-	end
-end
-
-function Kekw_OnEvent(self, event, ...)
-	if not Kekw_phrases then
-		Kekw_Load();
-	end
-	
-	Kekw_HandleEvent(self, event ,...);
-end
-
-function Kekw_HandleEvent(self, event, ...)
-	--if Kekw_events then
-	--	local func = Kekw_events[event];
-	--	if func ~= nil then
-	--		func();
-	--	end
-	--end
-	local arg1,arg2 = ...;
-	if (event == "CHAT_MSG_SAY") then
-		Kekw_PlayIncomingText(event, arg1,arg2);
-	elseif (event == "CHAT_MSG_TEXT_EMOTE") then
-		Kekw_HandleTextEmote(event,arg1,arg2);
-	elseif (event == "PLAYER_LEAVING_WORLD") then
-		Kekw_Disable();
-	elseif (event == "PLAYER_ENTERING_WORLD") then
-		Kekw_Init();
-		Kekw_Enable();
-	else
-		DEFAULT_CHAT_FRAME:AddMessage(event);
-	end
-end
-
----
---- Replace chat frame check to remove says
----
-
-function Kekw_ChatFrame_OnEvent()
-	if Kekw_skipEvent and Kekw_skipEvent == event
-		and Kekw_skipText == arg1 then
-		-- we got the event we want to skip
-		Kekw_Debug("Skipped ",arg1);
-		return false;
-	else
-		return true;
-	end
-end
-
----
---- Slash Commands
----
-
-function Kekw_Debug(...)
-	Kekw_Print(arg,nil,nil,nil,true,true);
-end
-
-function Kekw_Print(text,r,g,b,oneline,dodebug)
-	if dodebug and not Kekw_debug then
-		return;
-	end
-	
-	local out = "";
-	if type(text) == "table" then
-		for _,msg in ipairs(text) do
-			if oneline then
-				out = out..msg;
-			else
-				DEFAULT_CHAT_FRAME:AddMessage(msg);
-				--SendChatMessage(msg,"SAY","COMMON");
-			end
-		end
-		
-		if oneline then
-			DEFAULT_CHAT_FRAME:AddMessage(out);
-			--SendChatMessage(out,"SAY","COMMON");
-		end
-	else
-		if (text == nil) then text = ""; end
-		DEFAULT_CHAT_FRAME:AddMessage(text);
-		--SendChatMessage(text,"EMOTE","COMMON");
-	end
-end
-
-function Kekw_List()
-	-- list all events
-	if not Kekw_actionList then
-		Kekw_actionList = {};
-		
-		local allCmds = {};
-		for key,value in pairs(KekwSoundBoard_data) do
-			
-			table.insert(allCmds,key);
-			
-			local i = 1;
-			local cmd = "cmd"..i;
-			while value[cmd] do
-				table.insert(allCmds,value[cmd]);
-				i = i+1;
-				cmd = "cmd"..i;
-			end
-		end
-		
-		table.sort(allCmds);
-		
-		Kekw_actionList = {};
-		local str = "";
-		for i,value in ipairs(allCmds) do
-			if string.len(str) + string.len(value) > 50 then
-				table.insert(Kekw_actionList,str);
-				str = "";
-			end
-
-			str = str .." ".. value;
-		end
-		table.insert(Kekw_actionList,str);
-	end
-	
-	Kekw_Print("KekwSoundBoard!");
-	Kekw_Print(Kekw_actionList);
-	Kekw_Print(KekwSoundBoard_new);
-end
-
-
-function Kekw_main()
-	Kekw_Print(KekwSoundBoard_credits);
-	Kekw_Print(KekwSoundBoard_about);
-	Kekw_Print(KekwSoundBoard_new);
-end
-
-function Kekw_help(msg)
-	Kekw_Print(KekwSoundBoard_about);
-	Kekw_Print(KekwSoundBoard_help);
-	Kekw_Print(KekwSoundBoard_new);
-end
-
--- ignore emotes, but participate
-function Kekw_quiet()
-	Kekw_ignoreMode = bit.bor(Kekw_IGNORE_SPAM,Kekw_IGNORE_SOUNDS);
-	Kekw_Print("Kekw ignoring sounds");
-end
-
--- ignore all emote requests
-function Kekw_ignore()
-	Kekw_ignoreMode = bit.bor(Kekw_ignoreMode,
-	  Kekw_IGNORE_SPAM,Kekw_IGNORE_SOUNDS,Kekw_IGNORE_EMOTES);
-	
-	Kekw_Print("Kekw ignoring all events");
-end
-
-function Kekw_PlaySounds()
-	return bit.band(Kekw_ignoreMode,Kekw_IGNORE_SOUNDS) == 0;
-end
-
-function Kekw_PlayEmotes()
-	return bit.band(Kekw_ignoreMode,Kekw_IGNORE_EMOTES) == 0;
-end
-
-function Kekw_PlayEnemy()
-	return bit.band(Kekw_ignoreMode,Kekw_IGNORE_ENEMY) == 0;
-end
-
--- unignore all
-function Kekw_unignore()
-	-- preserve all other bits
-	Kekw_ignoreMode = bit.band(Kekw_ignoreMode,
-	  bit.bnot(bit.bor(Kekw_IGNORE_SPAM,Kekw_IGNORE_SOUNDS,Kekw_IGNORE_EMOTES)));
-	
-	Kekw_Print("Kekw not ignoring anything");
-end
-
--- ignore pvp emotes
-function Kekw_pvp()
-	Kekw_ignoreMode = bit.bor(Kekw_ignoreMode,Kekw_IGNORE_ENEMY);
-	Kekw_Print("Kekw ignoring cross-faction events");
-end
-
-function Kekw_nospam()
-	Kekw_ignoreMode = bit.bor(Kekw_ignoreMode,Kekw_IGNORE_SPAM);
-	Kekw_Print("Kekw ignoring spammed emotes");
-end
-
-function Kekw_IgnoreSpam()
-	return bit.band(Kekw_ignoreMode,Kekw_IGNORE_SPAM) ~= 0;
-end
-
-function Kekw_Nsfw()
-	Kekw_ignoreMode = bit.bor(Kekw_ignoreMode,Kekw_PLAY_NSFW);
-	Kekw_Print("Kekw playing NSFW emotes");
-end
-
-function Kekw_Sfw()
-	Kekw_ignoreMode = bit.band(Kekw_ignoreMode,bit.bnot(Kekw_PLAY_NSFW));
-	Kekw_Print("Kekw not playing NSFW emotes");
-end
-
-function Kekw_PlayNsfw()
-	return bit.band(Kekw_ignoreMode,Kekw_PLAY_NSFW) ~= 0;
-end
-
--- privately play it
-function Kekw_PrivatePlay(msg)
-	Kekw_Debug("Private playing ",msg);
-	Kekw_PlayIncomingEmote(msg,"CHAT_MSG_SAY",nil,UnitName("player"));
-end
-
-function Kekw_ToggleIgnore()
-	if Kekw_lastToggle then
-		for i,v in ipairs(Kekw_toggle) do
-			if v == Kekw_lastToggle then
-				Kekw_lastToggle = Kekw_toggle[i+1];
-				break;
-			end
-		end
-	end
-
-	if not Kekw_lastToggle then
-		Kekw_lastToggle = Kekw_toggle[1];
-	end
-
-	Kekw_lastToggle();
-end
-
-function Kekw_ShowStatus()
-	if not Kekw_PlayEmotes() then
-		Kekw_Print("Kekw is ignored",0,1,0);
-	elseif not Kekw_PlaySounds() then
-		Kekw_Print("Kekw is in quiet mode",0,1,0);
-	end
-
-	if not Kekw_PlayEnemy() then
-		Kekw_Print("Kekw is ignoring enemy emotes",0,1,0);
-	end
-
-	if Kekw_IgnoreSpam() then
-		Kekw_Print("Kekw is ignoring spammed emotes",0,1,0);
-	end
-
-	if Kekw_PlayNsfw() then
-		Kekw_Print("Kekw will play NSFW sounds",0,1,0);
-	end
-	
-	if Kekw_RaidIgnore() then
-		Kekw_Print("Kekw will ignore all sounds inside raid instances",0,1,0);
-	end
-end
-
-function Kekw_ToggleGlobalPrefs()
-	if Kekw_globalIgnoreMode then
-		Kekw_Print("Kekw global preferences disabled");
-		Kekw_globalIgnoreMode = false;
-	else
-		Kekw_Print("Kekw global preferences enabled");
-		Kekw_globalIgnoreMode = Kekw_ignoreMode;
-	end
-end
-
-function Kekw_RaidIgnore()
-	return bit.band(Kekw_ignoreMode,Kekw_IGNORE_RAID) ~= 0;
-end
-
-function Kekw_ToggleRaidIgnore()
-	if Kekw_RaidIgnore() then
-		-- clear raid ignore
-		Kekw_ignoreMode = bit.band(Kekw_ignoreMode,bit.bnot(Kekw_IGNORE_RAID));
-		Kekw_Print("Kekw not ignoring in raid");
-	else
-		Kekw_ignoreMode = bit.bor(Kekw_ignoreMode,Kekw_IGNORE_RAID);
-		Kekw_Print("Kekw ignoring sounds in raid");
-	end
-end
-
-function Kekw_EnableDebug()
-	if(Kekw_debug) then
-		Kekw_debug = false;
-		Kekw_Print("Debug disabled");
-	else
-		Kekw_debug = true;
-		Kekw_Print("Debug enabled");
-	end
-end
-
-Kekw_cmds = {
-	["list"] = Kekw_List,
-	[""] = Kekw_main,
-	["help"] = Kekw_help,
-	["quiet"] = Kekw_quiet,
-	["ignore"] = Kekw_ignore,
-	["unignore"] = Kekw_unignore,
-	["pvp"] = Kekw_pvp,
-	["nospam"] = Kekw_nospam,
-	["play"] = Kekw_PrivatePlay,
-	["nsfw"] = Kekw_Nsfw,
-	["sfw"] = Kekw_Sfw,
-	["toggle"] = Kekw_ToggleIgnore,
-	["global"] = Kekw_ToggleGlobalPrefs,
-	["raidignore"] = Kekw_ToggleRaidIgnore,
-	["debug"] = Kekw_EnableDebug,
-	["ui"] = Kekw_ToggleSoundBrowser,
+		ns.SayRandom(keys)
+	end,
+	quiet = SetQuiet,
+	ignore = SetIgnore,
+	unignore = SetUnignore,
+	toggle = Toggle,
+	pvp = function()
+		SetFlag(IGNORE_ENEMY, not Has(IGNORE_ENEMY))
+		Print(Has(IGNORE_ENEMY) and "Kekw: ignorando a la otra facción" or "Kekw: escuchando a ambas facciones")
+	end,
+	nsfw = function() SetFlag(PLAY_NSFW, true); Print("Kekw: sonidos NSFW activados") end,
+	sfw = function() SetFlag(PLAY_NSFW, false); Print("Kekw: sonidos NSFW desactivados") end,
+	raidignore = function()
+		SetFlag(IGNORE_RAID, not Has(IGNORE_RAID))
+		Print(Has(IGNORE_RAID) and "Kekw: sin sonidos dentro de bandas" or "Kekw: sonidos también en bandas")
+	end,
+	global = function()
+		ToggleGlobal(type(Kekw_globalIgnoreMode) ~= "number")
+		Print(type(Kekw_globalIgnoreMode) == "number" and "Kekw: opciones globales (todos tus personajes)" or "Kekw: opciones solo para este personaje")
+	end,
+	status = ShowStatus,
+	debug = function() ns.debug = not ns.debug; Print("Kekw debug: " .. (ns.debug and "sí" or "no")) end,
 }
 
-Kekw_lastToggle = nil;
-
-Kekw_toggle = {
-	Kekw_nospam,
-	Kekw_quiet,
-	Kekw_ignore,
-	Kekw_unignore,
-}
-
-function kekw_command(msg)
-	local argv = {}
-	for s in string.gmatch(msg, "%a+") do
-		table.insert(argv,s);
-	end
-	
-	local cmd = table.remove(argv,1);
-	
-	if not cmd then
-		cmd = "";
-	end
-	
-	local func = Kekw_cmds[cmd];
-	
-	if func ~= nil then
-		func(unpack(argv));
+SLASH_KEKW1 = "/kekw"
+SlashCmdList["KEKW"] = function(msg)
+	local cmd, rest = string.match(msg or "", "^%s*(%S*)%s*(.-)%s*$")
+	cmd = string.lower(cmd or "")
+	local handler = commands[cmd]
+	if handler then
+		handler(rest ~= "" and rest or nil)
 	else
-		Kekw_SayOutgoingEmote(cmd);
+		SayPhrase(cmd)
 	end
-
 end
 
--- our main slash command
-SlashCmdList["KEKW"] = kekw_command;
-SLASH_KEKW1 = "/kekw";
+---
+--- Eventos
+---
 
+local events = CreateFrame("Frame")
+events:RegisterEvent("ADDON_LOADED")
+events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("CHAT_MSG_SAY")
+events:SetScript("OnEvent", function(self, event, arg1, arg2)
+	if event == "CHAT_MSG_SAY" then
+		OnSay(arg1, arg2)
+	elseif event == "ADDON_LOADED" then
+		if arg1 ~= addonName then return end
+		self:UnregisterEvent("ADDON_LOADED")
+		if type(Kekw_ignoreMode) ~= "number" then Kekw_ignoreMode = 0 end
+		if type(Kekw_globalIgnoreMode) ~= "number" then Kekw_globalIgnoreMode = false end
+		if type(Kekw_favorites) ~= "table" then Kekw_favorites = {} end
+		if type(Kekw_recent) ~= "table" then Kekw_recent = {} end
+		if type(Kekw_settings) ~= "table" then Kekw_settings = {} end
+		for name, value in pairs(DEFAULT_SETTINGS) do
+			if Kekw_settings[name] == nil then Kekw_settings[name] = value end
+		end
+		ChatFrameUtil.AddMessageEventFilter("CHAT_MSG_SAY", SayFilter)
+	elseif event == "PLAYER_LOGIN" then
+		RegisterSoundCommands()
+		BuildPhrases()
+		Print("KekwSoundBoard cargado. Escribe /kekw para ver la ayuda.", 0, 1, 0)
+		ShowStatus()
+	elseif event == "PLAYER_ENTERING_WORLD" then
+		-- Si la facción no estaba lista al iniciar sesión, se indexan ahora sus frases.
+		if BuildPhrases() then
+			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+		end
+	end
+end)
+
+-- Para el compartimento de addons (botón junto al minimapa) y los atajos de teclado.
+function KekwSoundBoard_OnAddonCompartmentClick(_, button)
+	if button == "RightButton" then
+		ns.ShowOptions()
+	else
+		ns.ToggleSoundBrowser()
+	end
+end
+
+BINDING_HEADER_KEKWSB = "KekwSoundBoard"
+BINDING_NAME_KEKWSB_TOGGLE = "Abrir o cerrar la ventana"
+BINDING_NAME_KEKWSB_STOP = "Parar sonidos (solo tú)"
+BINDING_NAME_KEKWSB_STOPALL = "Parar mis sonidos para todos"
+BINDING_NAME_KEKWSB_RANDOM = "Decir un sonido aleatorio"

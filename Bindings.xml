@@ -1,0 +1,14 @@
+<Bindings>
+	<Binding name="KEKWSB_TOGGLE" header="KEKWSB" category="ADDONS">
+		SlashCmdList.KEKW("ui")
+	</Binding>
+	<Binding name="KEKWSB_STOP" category="ADDONS">
+		SlashCmdList.KEKW("stop")
+	</Binding>
+	<Binding name="KEKWSB_STOPALL" category="ADDONS">
+		SlashCmdList.KEKW("stopall")
+	</Binding>
+	<Binding name="KEKWSB_RANDOM" category="ADDONS">
+		SlashCmdList.KEKW("random")
+	</Binding>
+</Bindings>
