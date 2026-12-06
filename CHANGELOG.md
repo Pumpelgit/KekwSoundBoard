@@ -1,5 +1,16 @@
 # KekwSoundBoard
 
+## [v2.1.0](https://github.com/Pumpelgit/KekwSoundBoard/tree/v2.1.0) (2026-12-06)
+[Full Changelog](https://github.com/Pumpelgit/KekwSoundBoard/compare/v2.0.1...v2.1.0) [Previous Releases](https://github.com/Pumpelgit/KekwSoundBoard/releases)
+
+- Parar sonidos: "Parar" los corta en tu juego y "Parar para todos" corta tus propios sonidos también a quien te oyó en /decir (con esta versión)  
+- Opción "un sonido a la vez" (activada por defecto) y elección del canal de audio  
+- Ventana nueva: pestañas Todos / Favoritos / Recientes / Opciones, buscador por nombre o frase, lo que suena ahora, botón Aleatorio, posición recordada  
+- Botón del minimapa: clic derecho abre opciones, clic central para los sonidos; se puede ocultar  
+- Atajos de teclado (abrir, parar, parar para todos, aleatorio) y compartimento de addons  
+- Comandos nuevos: /kekw stop, /kekw stopall, /kekw random, /kekw options  
+- 10 sonidos nuevos: gatoRisa, ranarisa, gondor, hayuno, lohtioh, orcosLOTR, pajaro, tension, tevoymata, toma  
+
 ## [v1.1.1](https://github.com/Pumpelgit/KekwSoundBoard/tree/v1.1.1) (2026-03-29)
 [Full Changelog](https://github.com/Pumpelgit/KekwSoundBoard/commits/v1.1.1) [Previous Releases](https://github.com/Pumpelgit/KekwSoundBoard/releases)
 
