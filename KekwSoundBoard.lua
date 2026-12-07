@@ -30,7 +30,14 @@ local DEFAULT_SETTINGS = {
 	channel = "Master",
 	oneAtATime = true,
 	hideMinimap = false,
+	deathLaugh = true,	-- risa de payaso (solo para ti) al morir
 }
+
+local DEATH_LAUGH_FILE = "Interface\\AddOns\\KekwSoundBoard\\Sounds\\payaso.wav"
+
+function ns.PlayDeathLaugh()
+	PlaySoundFile(DEATH_LAUGH_FILE, Kekw_settings.channel)
+end
 
 local phrases = {}        -- texto del chat -> clave del sonido
 local playablePath = {}   -- clave -> ruta que el juego aceptó
@@ -443,6 +450,10 @@ ns.options = {
 	{ label = "Botón en el minimapa",
 	  get = function() return not Kekw_settings.hideMinimap end,
 	  set = function(on) Kekw_settings.hideMinimap = not on; Notify() end },
+	{ label = "Risa de payaso al morir (solo tú la oyes)",
+	  get = function() return Kekw_settings.deathLaugh end,
+	  set = function(on) Kekw_settings.deathLaugh = on end,
+	  test = function() ns.PlayDeathLaugh() end },
 }
 
 function ns.GetChannelLabel()
@@ -649,9 +660,12 @@ events:RegisterEvent("ADDON_LOADED")
 events:RegisterEvent("PLAYER_LOGIN")
 events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("CHAT_MSG_SAY")
+events:RegisterEvent("PLAYER_DEAD")
 events:SetScript("OnEvent", function(self, event, arg1, arg2)
 	if event == "CHAT_MSG_SAY" then
 		OnSay(arg1, arg2)
+	elseif event == "PLAYER_DEAD" then
+		if Kekw_settings.deathLaugh then ns.PlayDeathLaugh() end
 	elseif event == "ADDON_LOADED" then
 		if arg1 ~= addonName then return end
 		self:UnregisterEvent("ADDON_LOADED")

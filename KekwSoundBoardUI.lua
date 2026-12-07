@@ -204,36 +204,52 @@ local function SelectTab(tab)
 	end
 end
 
-local function CreateOptionsPanel(frame)
-	local panel = CreateFrame("Frame", nil, frame)
-	panel:SetPoint("TOPLEFT", 20, -110)
-	panel:SetPoint("BOTTOMRIGHT", -20, 84)
-	panel:Hide()
-
-	panel.checks = {}
+-- Crea las casillas de ns.options y el botón del canal dentro de parent
+-- (la pestaña Opciones y la página de Opciones > AddOns). Devuelve la función que los refresca.
+local function AddOptionControls(parent, top)
+	local checks = {}
 	for i, option in ipairs(ns.options) do
-		local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+		local check = CreateFrame("CheckButton", nil, parent, "UICheckButtonTemplate")
 		check:SetSize(26, 26)
-		check:SetPoint("TOPLEFT", 0, -((i - 1) * 30))
+		check:SetPoint("TOPLEFT", 0, top - ((i - 1) * 30))
 		local label = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
 		label:SetPoint("LEFT", check, "RIGHT", 4, 0)
 		label:SetText(option.label)
 		check:SetScript("OnClick", function(self)
 			option.set(self:GetChecked() and true or false)
 		end)
+		if option.test then
+			local test = CreateButton(parent, 70, "Probar", option.test)
+			test:SetPoint("LEFT", label, "RIGHT", 10, 0)
+		end
 		check.option = option
-		panel.checks[i] = check
+		checks[i] = check
 	end
 
-	local channelLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-	channelLabel:SetPoint("TOPLEFT", 4, -(#ns.options * 30 + 14))
+	local channelLabel = parent:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+	channelLabel:SetPoint("TOPLEFT", 4, top - (#ns.options * 30 + 14))
 	channelLabel:SetText("Canal de audio:")
-	local channel = CreateButton(panel, 120, "", function() ns.NextChannel() end)
+	local channel = CreateButton(parent, 120, "", function() ns.NextChannel() end)
 	channel:SetPoint("LEFT", channelLabel, "RIGHT", 10, 0)
 	AddTooltip(channel, "Canal de audio",
 		"Clic para cambiarlo. El volumen de los sonidos sigue a ese canal en Opciones > Sonido,",
 		"así puedes bajarlos sin bajar el resto del juego.")
-	panel.channel = channel
+
+	return function()
+		for _, check in ipairs(checks) do
+			check:SetChecked(check.option.get() and true or false)
+		end
+		channel:SetText(ns.GetChannelLabel())
+	end
+end
+
+local function CreateOptionsPanel(frame)
+	local panel = CreateFrame("Frame", nil, frame)
+	panel:SetPoint("TOPLEFT", 20, -110)
+	panel:SetPoint("BOTTOMRIGHT", -20, 84)
+	panel:Hide()
+
+	RefreshOptions = AddOptionControls(panel, 0)
 
 	local keys = panel:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
 	keys:SetPoint("BOTTOMLEFT", 4, 0)
@@ -241,13 +257,34 @@ local function CreateOptionsPanel(frame)
 	keys:SetJustifyH("LEFT")
 	keys:SetText("Atajos de teclado: Opciones > Atajos > AddOns > KekwSoundBoard.  Comandos: /kekw help")
 
-	RefreshOptions = function()
-		for _, check in ipairs(panel.checks) do
-			check:SetChecked(check.option.get() and true or false)
-		end
-		channel:SetText(ns.GetChannelLabel())
-	end
 	return panel
+end
+
+-- Página propia en el menú del juego: Opciones > AddOns > KekwSoundBoard.
+local function RegisterBlizzardOptions()
+	local panel = CreateFrame("Frame")
+	panel.name = "KekwSoundBoard"
+	local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
+	title:SetPoint("TOPLEFT", 16, -16)
+	title:SetText("KekwSoundBoard")
+
+	local content = CreateFrame("Frame", nil, panel)
+	content:SetPoint("TOPLEFT", 16, -50)
+	content:SetPoint("BOTTOMRIGHT", -16, 16)
+	local refresh = AddOptionControls(content, 0)
+
+	local open = CreateButton(content, 180, "Abrir la lista de sonidos", function() ns.ToggleSoundBrowser() end)
+	open:SetPoint("TOPLEFT", 4, -(#ns.options * 30 + 50))
+
+	panel:SetScript("OnShow", refresh)
+	ns.OnChange(function() if panel:IsVisible() then refresh() end end)
+
+	if Settings and Settings.RegisterCanvasLayoutCategory then
+		local category = Settings.RegisterCanvasLayoutCategory(panel, panel.name)
+		Settings.RegisterAddOnCategory(category)
+	elseif InterfaceOptions_AddCategory then
+		InterfaceOptions_AddCategory(panel)
+	end
 end
 
 local function CreateSoundBrowser()
@@ -541,4 +578,5 @@ launcher:SetScript("OnEvent", function(self)
 	CreateMinimapButton()
 	UpdateMinimapVisibility()
 	ns.OnChange(UpdateMinimapVisibility)
+	RegisterBlizzardOptions()
 end)

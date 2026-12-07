@@ -3965,3 +3965,11 @@ data["toma"] = {
 	["HordeEnemyText"] = 		"",
 	["file"] = dir.."toma.mp3",
 };
+data["payaso"] = {
+	["text"] =		"* Se rie como un payaso loco! *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["msg"] = " se rie como un payaso loco.",
+	["emote"] = "laugh",
+	["file"] = dir.."payaso.wav",
+};
