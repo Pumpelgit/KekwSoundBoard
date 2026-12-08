@@ -7,7 +7,8 @@ so later runs skip it.
 
 Usage:
   python3 -I tools/import_sound.py --repo . --src /path/blob.mp3 --name "Original Name.mp3" \
-      [--drive-id ID] [--uploader "Friend"] [--key custom] [--long keep|trim] [--dry-run]
+      [--drive-id ID] [--uploader "Friend"] [--key custom] [--long keep|trim] \
+      [--text "* what the player says *"] [--msg " what others see after the name"] [--emote cheer] [--dry-run]
 
 Prints one JSON line with the result: {"status": "added"|"skipped"|"too_long"|"error", ...}.
 Clips over 15 s are not imported unless --long says what to do (ask the user first).
@@ -66,6 +67,9 @@ def main():
     ap.add_argument("--drive-id")
     ap.add_argument("--uploader", default="")
     ap.add_argument("--long", choices=["keep", "trim"])
+    ap.add_argument("--text", help='said in /say, e.g. "* AND HIS NAME IS JOHN CENA! *"')
+    ap.add_argument("--msg", help='shown after the player name, starts with a space')
+    ap.add_argument("--emote", help="DoEmote token, e.g. cheer, flex, dance, roar")
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -98,12 +102,18 @@ def main():
     used_texts = set(re.findall(r'\["text"\]\s*=\s*"([^"]*)"', lua))
     used_files = {n.lower() for n in os.listdir(sounds)}
 
+    if a.text:
+        a.text = a.text.replace('"', "'").strip()
+        if not a.text.startswith("*"):
+            a.text = "* %s *" % a.text
+        if a.text in used_texts:
+            return out(status="error", reason="text already used by another sound: " + a.text, name=a.name)
     key, n = base, 2
     while (key in used_keys or key in RESERVED
            or "* %s *" % key in used_texts
            or any(key + e in used_files for e in PLAYABLE)):
         key, n = "%s%d" % (base[:MAX_KEY - len(str(n))], n), n + 1
-    text = "* %s *" % key
+    text = a.text or "* %s *" % key
 
     probe = duration(a.src)
     if probe is None:
@@ -128,13 +138,17 @@ def main():
         else:
             shutil.copyfile(a.src, dest)
 
-        entry = (
-            'data["%s"] = {\n'
-            '\t["text"] =\t\t"%s",\n'
-            '\t["AllianceEnemyText"] = \t"",\n'
-            '\t["HordeEnemyText"] = \t\t"",\n'
-            '\t["file"] = dir.."%s",\n'
-            '};\n' % (key, text, dest_name))
+        lines = ['data["%s"] = {' % key,
+                 '\t["text"] =\t\t"%s",' % text,
+                 '\t["AllianceEnemyText"] = \t"",',
+                 '\t["HordeEnemyText"] = \t\t"",']
+        if a.msg:
+            m = a.msg.replace('"', "'")
+            lines.append('\t["msg"] = "%s",' % (m if m.startswith(" ") else " " + m))
+        if a.emote:
+            lines.append('\t["emote"] = "%s",' % re.sub(r"[^a-z]", "", a.emote.lower()))
+        lines += ['\t["file"] = dir.."%s",' % dest_name, '};']
+        entry = "\n".join(lines) + "\n"
         with open(pkg, "a", encoding="utf-8", newline="\n") as f:
             if not lua.endswith("\n"):
                 f.write("\n")

@@ -25,8 +25,12 @@ The user asked for this flow to run in one go: no preview or approval step per s
 4. **Download and import each new file**, one at a time:
    - `download_file_content` with the file id. The binary is saved to a path printed in the result (under `/tmp/claude-tool-results/`). Use that path; never paste base64.
    - **Pick a really short key yourself** (the user wants short commands): 3 to 6 letters if possible, never more than 8, lowercase, one recognisable word from the title (e.g. "Toma Jaja Que Risa.mp3" -> `toma` or `jaja`; "Gandalf you shall not pass.m4a" -> `pass` or `gandalf`). If the title already names a command (`/foo`, `foo - ...`), use that. Pass it as `--key`.
+   - **Write a message that fits the sound** (the user wants every sound to have one), based on what the file is (title, the meme or quote it comes from):
+     - `--text`: what the player says in /say, wrapped in `* ... *`, short and recognisable, often the catchphrase itself (e.g. `* AND HIS NAME IS JOHN CENA! *`, `* ALERTA! ALERTA PERU! *`). Must be unique; the script errors if it is taken.
+     - `--msg`: what others see after the player's name, in Spanish like the rest of the addon, starting with a space (e.g. ` invoca a John Cena!`).
+     - `--emote`: one fitting emote token from those already used in the file: dance, roar, cheer, flex, cry, point, gasp, threaten, salute, wave, laugh.
    - Run:
-     `python3 -I tools/import_sound.py --repo . --src "<saved path>" --name "<Drive title>" --key <short> --drive-id <id> --uploader "<ownerName, else lastModifyingUserName>"`
+     `python3 -I tools/import_sound.py --repo . --src "<saved path>" --name "<Drive title>" --key <short> --text "<text>" --msg "<msg>" --emote <emote> --drive-id <id> --uploader "<ownerName, else lastModifyingUserName>"`
    - It prints one JSON line. `added` gives the final key (a digit is appended if yours was taken); `skipped` means already imported; `error` means the file is not usable audio: report it and continue with the rest.
    - `too_long` (over 15 s): nothing was imported. Finish and push the other files first, then ask the user with one decision card per long clip (title, length): "Trim to 15 s" / "Keep it whole" / "Skip it". On their answer, rerun with `--long trim` or `--long keep` and commit and push again; for "Skip it" add the id to the manifest by hand with `"skipped": true` so it is not asked again.
 5. **Validate**: `luac -p KekwSoundBoardPkg.lua` if available; otherwise check the appended blocks look like the template and `git diff --stat` only touches `Sounds/`, `KekwSoundBoardPkg.lua` and `tools/drive_imports.json`.

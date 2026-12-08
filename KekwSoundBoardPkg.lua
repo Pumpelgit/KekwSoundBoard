@@ -3974,20 +3974,26 @@ data["payaso"] = {
 	["file"] = dir.."payaso.wav",
 };
 data["peru"] = {
-	["text"] =		"* peru *",
+	["text"] =		"* ALERTA! ALERTA PERU! *",
 	["AllianceEnemyText"] = 	"",
 	["HordeEnemyText"] = 		"",
+	["msg"] = " da la alerta peruana!",
+	["emote"] = "gasp",
 	["file"] = dir.."peru.mp3",
 };
 data["max"] = {
-	["text"] =		"* max *",
+	["text"] =		"* Tu tu tu du, MAX VERSTAPPEN! *",
 	["AllianceEnemyText"] = 	"",
 	["HordeEnemyText"] = 		"",
+	["msg"] = " adelanta a todos como Max Verstappen.",
+	["emote"] = "cheer",
 	["file"] = dir.."max.mp3",
 };
 data["cena"] = {
-	["text"] =		"* cena *",
+	["text"] =		"* AND HIS NAME IS JOHN CENA! *",
 	["AllianceEnemyText"] = 	"",
 	["HordeEnemyText"] = 		"",
+	["msg"] = " invoca a John Cena!",
+	["emote"] = "flex",
 	["file"] = dir.."cena.mp3",
 };
