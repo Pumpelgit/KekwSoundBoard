@@ -3973,3 +3973,15 @@ data["payaso"] = {
 	["emote"] = "laugh",
 	["file"] = dir.."payaso.wav",
 };
+data["peru"] = {
+	["text"] =		"* peru *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."peru.mp3",
+};
+data["max"] = {
+	["text"] =		"* max *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."max.mp3",
+};
