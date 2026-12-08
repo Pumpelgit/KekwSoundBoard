@@ -1,0 +1,65 @@
+name: Release Addon
+
+# Publishes a GitHub release whenever the version in KekwSoundBoard.toc
+# changes on master (or when run by hand). Tags the commit, builds the zip
+# with the BigWigs packager and attaches KekwSoundBoard-<version>.zip,
+# KekwSoundBoard.zip (stable name) and release.json.
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'KekwSoundBoard.toc'
+      - '.github/workflows/release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Read version
+        id: v
+        run: |
+          v=$(grep -m1 '^## Version:' KekwSoundBoard.toc | sed 's/^## Version:[[:space:]]*//' | tr -d '\r')
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "$v" >/dev/null 2>&1; then
+            echo "Release $v already exists, nothing to do."
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Tag commit
+        if: steps.v.outputs.skip != 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git rev-parse -q --verify "refs/tags/$V" >/dev/null; then
+            git tag -a "$V" -m "$V"
+            git push origin "$V"
+          fi
+
+      - name: Build zip
+        if: steps.v.outputs.skip != 'true'
+        uses: BigWigsMods/packager@v2
+        with:
+          args: -d
+
+      - name: Publish release
+        if: steps.v.outputs.skip != 'true'
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          cp ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip
+          awk -v v="$V" 'index($0, "## [" v "]")==1 {f=1} f && /^## \[/ && index($0, "## [" v "]")!=1 {exit} f' CHANGELOG.md > notes.md
+          gh release create "$V" ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip .release/release.json \
+            --title "$V" --notes-file notes.md --verify-tag
