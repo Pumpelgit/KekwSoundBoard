@@ -52,7 +52,7 @@ Shortcut: `python3 -I tools/import_sound.py --repo . --src <file> --name <name> 
 4. **Append the entry** using the template.
 5. **Validate**: `luac -p KekwSoundBoardPkg.lua` if Lua is installed; otherwise re-read the new block and check quotes, commas and the closing `};`. Confirm the `file` name matches the file in `Sounds/` exactly (case included).
 6. **Tell the user** to fully restart WoW (new files are not picked up by `/reload`), then test with `/kekw play <key>` (private) or `/<key>` (says it out loud).
-7. **Release (only when the user asks)**: bump `## Version` in both `KekwSoundBoard.toc` and `KekwSoundBoard_Mainline.toc`, commit, push, then push a `vX.Y.Z` tag. The GitHub workflow builds the zip so friends can update. Never commit, push or tag without the user's OK.
+7. **Release (only when the user asks)**: bump `## Version` in both `KekwSoundBoard.toc` and `KekwSoundBoard_Mainline.toc`, add the changelog section, commit and push to master. The release workflow tags it and publishes the zip; don't push tags yourself. Never commit or push without the user's OK.
 
 ## Don't
 
