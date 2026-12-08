@@ -50,9 +50,11 @@ jobs:
 
       - name: Build zip
         if: steps.v.outputs.skip != 'true'
-        uses: BigWigsMods/packager@v2
-        with:
-          args: -d
+        # Run the packager script directly: the packager action refuses to
+        # build a branch push whose commit is already tagged ("future tag").
+        run: |
+          curl -fsSL -o /tmp/release.sh https://raw.githubusercontent.com/BigWigsMods/packager/v2/release.sh
+          GITHUB_EVENT_NAME=workflow_dispatch bash /tmp/release.sh -d
 
       - name: Publish release
         if: steps.v.outputs.skip != 'true'

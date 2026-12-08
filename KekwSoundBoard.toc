@@ -3,7 +3,7 @@
 ## Notes: Soundboard for chat: say a phrase and everyone with the addon hears the sound. /kekw
 ## Notes-esES: Botonera de sonidos: di una frase y quien tenga el addon oye el sonido. /kekw
 ## Notes-esMX: Botonera de sonidos: di una frase y quien tenga el addon oye el sonido. /kekw
-## Version: v2.2.0
+## Version: v2.2.1
 ## SavedVariablesPerCharacter: Kekw_ignoreMode, Kekw_favorites, Kekw_recent
 ## SavedVariables: Kekw_globalIgnoreMode, Kekw_minimapAngle, Kekw_settings
 ## IconTexture: Interface\AddOns\KekwSoundBoard\KekwSoundBoardMinimap.tga
