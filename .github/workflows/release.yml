@@ -47,6 +47,8 @@ jobs:
             git tag -a "$V" -m "$V"
             git push origin "$V"
           fi
+          # Build exactly what the tag points at (also covers reruns).
+          git checkout -q "$V"
 
       - name: Build zip
         if: steps.v.outputs.skip != 'true'
@@ -62,6 +64,9 @@ jobs:
           V: ${{ steps.v.outputs.version }}
         run: |
           cp ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip
+          read -r mainline forever < <(grep -m1 '^## Interface:' KekwSoundBoard.toc | sed 's/^## Interface:[[:space:]]*//; s/,/ /' | tr -d '\r')
+          printf '{"releases":[{"name":"KekwSoundBoard","version":"%s","filename":"KekwSoundBoard-%s.zip","nolib":false,"metadata":[{"flavor":"mainline","interface":%s},{"flavor":"forever","interface":%s}]}]}' \
+            "$V" "$V" "$mainline" "$forever" > release.json
           awk -v v="$V" 'index($0, "## [" v "]")==1 {f=1} f && /^## \[/ && index($0, "## [" v "]")!=1 {exit} f' CHANGELOG.md > notes.md
-          gh release create "$V" ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip .release/release.json \
+          gh release create "$V" ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip release.json \
             --title "$V" --notes-file notes.md --verify-tag
