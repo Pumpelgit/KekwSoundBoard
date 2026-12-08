@@ -3,7 +3,9 @@ name: Release Addon
 # Publishes a GitHub release whenever the version in KekwSoundBoard.toc
 # changes on master (or when run by hand). Tags the commit, builds the zip
 # with the BigWigs packager and attaches KekwSoundBoard-<version>.zip,
-# KekwSoundBoard.zip (stable name) and release.json.
+# KekwSoundBoard.zip (stable name) and release.json. Also keeps the
+# one-click Windows installer (installer/KekwInstaller.bat) attached to the
+# newest release, re-uploading it whenever it changes.
 
 on:
   push:
@@ -11,6 +13,7 @@ on:
     paths:
       - 'KekwSoundBoard.toc'
       - '.github/workflows/release.yml'
+      - 'installer/**'
   workflow_dispatch:
 
 permissions:
@@ -70,3 +73,10 @@ jobs:
           awk -v v="$V" 'index($0, "## [" v "]")==1 {f=1} f && /^## \[/ && index($0, "## [" v "]")!=1 {exit} f' CHANGELOG.md > notes.md
           gh release create "$V" ".release/KekwSoundBoard-$V.zip" KekwSoundBoard.zip release.json \
             --title "$V" --notes-file notes.md --verify-tag
+
+      - name: Attach installer
+        env:
+          V: ${{ steps.v.outputs.version }}
+        run: |
+          # Checked out with CRLF line endings (.gitattributes), as cmd.exe needs.
+          gh release upload "$V" installer/KekwInstaller.bat --clobber

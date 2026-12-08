@@ -5,6 +5,8 @@ ignore:
   - README.md
   - .github
   - tools
+  - installer
+  - .gitattributes
   - .claude
 
 manual-changelog:
