@@ -636,6 +636,7 @@ local commands = {
 		Print(type(Kekw_globalIgnoreMode) == "number" and "Kekw: opciones globales (todos tus personajes)" or "Kekw: opciones solo para este personaje")
 	end,
 	status = ShowStatus,
+	version = function() ns.ShowVersion() end,
 	debug = function() ns.debug = not ns.debug; Print("Kekw debug: " .. (ns.debug and "sí" or "no")) end,
 }
 

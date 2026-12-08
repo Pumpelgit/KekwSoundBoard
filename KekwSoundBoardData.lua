@@ -24,6 +24,7 @@ ns.help = {
 	"/kekw raidignore - activar o desactivar los sonidos dentro de bandas",
 	"/kekw global - usar las mismas opciones en todos tus personajes",
 	"/kekw status - ver las opciones actuales",
+	"/kekw version - ver tu versión y si hay una más nueva",
 }
 
 ns.credits = {

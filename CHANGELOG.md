@@ -1,5 +1,11 @@
 # KekwSoundBoard
 
+## [v2.3.0](https://github.com/Pumpelgit/KekwSoundBoard/tree/v2.3.0) (2026-12-08)
+[Full Changelog](https://github.com/Pumpelgit/KekwSoundBoard/compare/v2.2.1...v2.3.0) [Previous Releases](https://github.com/Pumpelgit/KekwSoundBoard/releases)
+
+- Aviso de actualización: el addon comparte su versión con la hermandad y el grupo; si alguien tiene una más nueva, sale una ventana (una vez por sesión) con el enlace del instalador  
+- Comando nuevo: /kekw version  
+
 ## [v2.2.1](https://github.com/Pumpelgit/KekwSoundBoard/tree/v2.2.1) (2026-12-08)
 [Full Changelog](https://github.com/Pumpelgit/KekwSoundBoard/compare/v2.1.0...v2.2.1) [Previous Releases](https://github.com/Pumpelgit/KekwSoundBoard/releases)
 
