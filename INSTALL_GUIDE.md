@@ -10,9 +10,9 @@
 3. A window asks you to pick your `World of Warcraft` folder (the one with `_forever_` inside). It's usually already selected: just click **OK**. It then downloads the newest KekwSoundBoard and installs it into `_forever_\Interface\AddOns`.
 4. A box tells you when it's done. If WoW was open, close it and open it again.
 
-To update later, just double-click `KekwInstaller.bat` again.
+To update later, just double-click `KekwInstaller.bat` again. It remembers your folder, so it only asks the first time.
 
-**En español:** descarga `KekwInstaller.bat` (si el navegador avisa, pulsa **Conservar**), haz doble clic, elige tu carpeta `World of Warcraft` (normalmente ya viene marcada, pulsa **Aceptar**) y, si sale "Windows protegió su PC", pulsa **Más información** y luego **Ejecutar de todas formas**. Para actualizar, vuelve a abrirlo.
+**En español:** descarga `KekwInstaller.bat` (si el navegador avisa, pulsa **Conservar**), haz doble clic, elige tu carpeta `World of Warcraft` (normalmente ya viene marcada, pulsa **Aceptar**) y, si sale "Windows protegió su PC", pulsa **Más información** y luego **Ejecutar de todas formas**. Para actualizar, vuelve a abrirlo: recuerda tu carpeta y solo pregunta la primera vez.
 
 ## Other way: WowUp
 

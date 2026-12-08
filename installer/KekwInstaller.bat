@@ -22,6 +22,8 @@ $Addon   = 'KekwSoundBoard'
 $ZipUrl  = 'https://github.com/Pumpelgit/KekwSoundBoard/releases/latest/download/KekwSoundBoard.zip'
 $Flavors = @('_forever_')   # only install into the _forever_ game version (never _retail_)
 $Title   = 'KekwSoundBoard'
+# Remembers the WoW folder picked the first time, so later runs don't ask.
+$SaveFile = Join-Path $env:APPDATA 'KekwSoundBoard\wow_folder.txt'
 
 function Say([string]$en, [string]$es) {
     Write-Host $en
@@ -135,18 +137,26 @@ try {
 
     # --- Find WoW -----------------------------------------------------
     Say 'Looking for World of Warcraft...' 'Buscando World of Warcraft...'
-    # Always let the person choose; pre-select the folder we found, if any.
-    $found = Find-WowRoots
-    if ($found.Count -gt 0) { Say "  found: $($found[0])" 'encontrado' }
-    Say 'Choose your World of Warcraft folder in the window that opens.' 'Elige tu carpeta de World of Warcraft en la ventana que se abre.'
-    $start = $null
-    if ($found.Count -gt 0) { $start = $found[0] }
-    $picked = Ask-WowFolder $start
-    if (-not $picked) { throw "No folder chosen. Nothing was installed.`nNo elegiste carpeta. No se instaló nada." }
-    $root = Get-WowRoot $picked
+    # Use the folder saved from last time if it's still there; otherwise ask,
+    # pre-selecting the folder we found, if any.
+    $root = $null
+    if (Test-Path -LiteralPath $SaveFile) {
+        try { $root = Get-WowRoot ((Get-Content -LiteralPath $SaveFile -Raw).Trim()) } catch {}
+        if ($root) { Say "  using saved folder: $root" 'usando la carpeta guardada' }
+    }
     if (-not $root) {
-        throw "That folder has no _forever_ folder inside, so KekwSoundBoard can't be installed there:`n$picked`n`n" +
-              "Esa carpeta no tiene la carpeta _forever_ dentro, así que no se puede instalar KekwSoundBoard ahí."
+        $found = Find-WowRoots
+        if ($found.Count -gt 0) { Say "  found: $($found[0])" 'encontrado' }
+        Say 'Choose your World of Warcraft folder in the window that opens.' 'Elige tu carpeta de World of Warcraft en la ventana que se abre.'
+        $start = $null
+        if ($found.Count -gt 0) { $start = $found[0] }
+        $picked = Ask-WowFolder $start
+        if (-not $picked) { throw "No folder chosen. Nothing was installed.`nNo elegiste carpeta. No se instaló nada." }
+        $root = Get-WowRoot $picked
+        if (-not $root) {
+            throw "That folder has no _forever_ folder inside, so KekwSoundBoard can't be installed there:`n$picked`n`n" +
+                  "Esa carpeta no tiene la carpeta _forever_ dentro, así que no se puede instalar KekwSoundBoard ahí."
+        }
     }
     $roots = @($root)
     $targets = @()
@@ -199,6 +209,12 @@ try {
         $done += $dest
         Say "  installed: $dest" 
     }
+
+    # Remember the folder for next time (not needed for the install itself).
+    try {
+        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SaveFile) | Out-Null
+        Set-Content -LiteralPath $SaveFile -Value $root
+    } catch {}
 
     if ($done.Count -eq 0 -and $skipped.Count -gt 0) {
         $msg = "KekwSoundBoard is managed by git here, so I left it alone:`n" + ($skipped -join "`n") +
