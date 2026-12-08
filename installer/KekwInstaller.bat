@@ -20,7 +20,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 
 $Addon   = 'KekwSoundBoard'
 $ZipUrl  = 'https://github.com/Pumpelgit/KekwSoundBoard/releases/latest/download/KekwSoundBoard.zip'
-$Flavors = @('_retail_', '_forever_')   # game versions this addon supports
+$Flavors = @('_forever_')   # only install into the _forever_ game version (never _retail_)
 $Title   = 'KekwSoundBoard'
 
 function Say([string]$en, [string]$es) {
@@ -37,7 +37,7 @@ function Popup([string]$text, [string]$icon) {
 }
 
 # Turns any path inside a WoW install (Wow.exe, _retail_, Interface\AddOns...)
-# into the WoW root folder, the one that holds _retail_ / _forever_.
+# into the WoW root folder, the one that holds _forever_.
 function Get-WowRoot([string]$p) {
     if (-not $p) { return $null }
     $p = $p.Trim().Trim('"').Replace('/', '\').TrimEnd('\')
@@ -107,8 +107,8 @@ function Find-WowRoots {
 function Ask-WowFolder([string]$start) {
     if ($env:KEKW_QUIET) { return $start }   # testing: take the detected folder
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = "Pick your 'World of Warcraft' folder (the one with _retail_ inside), then click OK.`n" +
-                       "Elige tu carpeta 'World of Warcraft' (la que tiene _retail_ dentro) y pulsa Aceptar."
+    $dlg.Description = "Pick your 'World of Warcraft' folder (the one with _forever_ inside), then click OK.`n" +
+                       "Elige tu carpeta 'World of Warcraft' (la que tiene _forever_ dentro) y pulsa Aceptar."
     $dlg.ShowNewFolderButton = $false
     if ($start) { $dlg.SelectedPath = $start }
     $owner = New-Object System.Windows.Forms.Form
@@ -145,8 +145,8 @@ try {
     if (-not $picked) { throw "No folder chosen. Nothing was installed.`nNo elegiste carpeta. No se instaló nada." }
     $root = Get-WowRoot $picked
     if (-not $root) {
-        throw "That folder doesn't look like World of Warcraft (no _retail_ folder inside):`n$picked`n`n" +
-              "Esa carpeta no parece World of Warcraft (no tiene la carpeta _retail_ dentro)."
+        throw "That folder has no _forever_ folder inside, so KekwSoundBoard can't be installed there:`n$picked`n`n" +
+              "Esa carpeta no tiene la carpeta _forever_ dentro, así que no se puede instalar KekwSoundBoard ahí."
     }
     $roots = @($root)
     $targets = @()

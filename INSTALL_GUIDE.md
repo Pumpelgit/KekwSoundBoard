@@ -7,7 +7,7 @@
 2. Double-click `KekwInstaller.bat`.
    Windows may show a blue box saying "Windows protected your PC". Click **More info**, then **Run anyway**.
    (It shows this for any small program that isn't from a big company. The file is plain text: you can open it in Notepad to see exactly what it does.)
-3. A window asks you to pick your `World of Warcraft` folder (the one with `_retail_` inside). It's usually already selected: just click **OK**. It then downloads the newest KekwSoundBoard and installs it.
+3. A window asks you to pick your `World of Warcraft` folder (the one with `_forever_` inside). It's usually already selected: just click **OK**. It then downloads the newest KekwSoundBoard and installs it into `_forever_\Interface\AddOns`.
 4. A box tells you when it's done. If WoW was open, close it and open it again.
 
 To update later, just double-click `KekwInstaller.bat` again.
