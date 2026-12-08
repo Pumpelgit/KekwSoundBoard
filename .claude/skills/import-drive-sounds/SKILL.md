@@ -38,7 +38,8 @@ The user asked for this flow to run in one go: no preview or approval step per s
    `## [vX.Y.Z](https://github.com/Pumpelgit/KekwSoundBoard/tree/vX.Y.Z) (YYYY-MM-DD)`, the `[Full Changelog](.../compare/<previous>...vX.Y.Z) [Previous Releases](...)` line, then `- Sonidos nuevos de amigos: /foo, /bar  `.
 7. **Commit and push** in one commit: message `Add friends' sounds: /foo, /bar (vX.Y.Z)`, author as configured, with the session's attribution trailer. `git push origin master`. If the push is rejected because master moved, `git pull --rebase origin master` and push again once.
 8. **Sync the PC clone**: start a Remote Control session in `F:\World of Warcraft\_forever_\Interface\AddOns` that runs, in `KekwSoundBoard`: `git status --short` (stop and report if there are local changes), then `git pull --ff-only origin master`, and reports the new HEAD. If Remote Control is unavailable, copy the new `Sounds/` files and `KekwSoundBoardPkg.lua` with `device_commit_files` and tell the user to run `git pull` later.
-9. **Reply** with: the list of new commands (`/key` from "Drive title", by uploader), anything skipped and why, the commit and release links, and a reminder that WoW must be fully restarted (not `/reload`) to load new sound files, and that friends need the updated addon to hear them.
+9. **Clean up Drive** (the user wants imported files removed from the folder): for each file imported in this run (and each "Skip it" file), `trash_file` it if its `canTrash` is true. The Drive connector usually can't trash files it didn't create (friends' uploads, even the user's own), so where `canTrash` is false, don't try: list those files with their links in the reply and ask the user to delete them in Drive. The manifest stops them from being imported twice either way.
+10. **Reply** with: the list of new commands (`/key` from "Drive title", by uploader), anything skipped and why, the commit and release links, and a reminder that WoW must be fully restarted (not `/reload`) to load new sound files, and that friends need the updated addon to hear them.
 
 ## How the release happens
 
@@ -46,6 +47,6 @@ The user asked for this flow to run in one go: no preview or approval step per s
 
 ## Don't
 
-- Don't delete or move files in the Drive folder; the manifest is what tracks progress.
+- Don't trash Drive files that were not imported (errors, non-audio, clips still waiting on the user); the manifest, not the folder, is what tracks progress.
 - Don't edit existing sound entries or the playback code.
 - Don't push to any branch other than master.
