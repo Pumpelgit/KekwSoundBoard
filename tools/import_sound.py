@@ -1,0 +1,158 @@
+#!/usr/bin/env python3
+"""Add one downloaded audio file to KekwSoundBoard.
+
+Copies (or converts) the file into Sounds/, appends a data["<key>"] entry to
+KekwSoundBoardPkg.lua and, with --drive-id, records it in tools/drive_imports.json
+so later runs skip it.
+
+Usage:
+  python3 -I tools/import_sound.py --repo . --src /path/blob.mp3 --name "Original Name.mp3" \
+      [--drive-id ID] [--uploader "Friend"] [--key custom] [--dry-run]
+
+Prints one JSON line with the result: {"status": "added"|"skipped"|"error", ...}.
+"""
+import argparse
+import datetime
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import unicodedata
+
+PLAYABLE = {".mp3", ".ogg", ".wav"}
+MAX_SECONDS = 15
+# Common built-in WoW slash commands; the addon also skips taken commands at runtime.
+RESERVED = {
+    "dance", "roar", "cheer", "laugh", "lol", "flex", "sit", "sleep", "kneel", "wave",
+    "who", "say", "s", "yell", "y", "party", "p", "guild", "g", "raid", "r", "w",
+    "whisper", "emote", "e", "me", "reload", "rl", "help", "logout", "camp", "quit",
+    "exit", "afk", "dnd", "roll", "random", "invite", "inv", "kick", "join", "leave",
+    "target", "tar", "follow", "f", "train", "chicken", "kiss", "hug", "cry", "kekw",
+    "played", "time", "macro", "console", "script", "run", "dump", "stopwatch", "trade",
+}
+
+
+def slug(text):
+    text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
+    return re.sub(r"[^a-z0-9]", "", text.lower())
+
+
+def out(**kw):
+    print(json.dumps(kw, ensure_ascii=False))
+
+
+def duration(path):
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=nw=1:nk=1", path],
+            capture_output=True, text=True, timeout=60)
+        return float(r.stdout.strip())
+    except Exception:
+        return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--repo", default=".")
+    ap.add_argument("--src", required=True)
+    ap.add_argument("--name", required=True, help="original file name, used for the key")
+    ap.add_argument("--key")
+    ap.add_argument("--drive-id")
+    ap.add_argument("--uploader", default="")
+    ap.add_argument("--dry-run", action="store_true")
+    a = ap.parse_args()
+
+    repo = os.path.abspath(a.repo)
+    pkg = os.path.join(repo, "KekwSoundBoardPkg.lua")
+    sounds = os.path.join(repo, "Sounds")
+    manifest_path = os.path.join(repo, "tools", "drive_imports.json")
+
+    manifest = {"imported": {}}
+    if os.path.exists(manifest_path):
+        with open(manifest_path, encoding="utf-8") as f:
+            manifest = json.load(f)
+    if a.drive_id and a.drive_id in manifest.get("imported", {}):
+        return out(status="skipped", reason="already imported", name=a.name,
+                   key=manifest["imported"][a.drive_id].get("key"))
+
+    stem, ext = os.path.splitext(a.name)
+    ext = ext.lower()
+    base = slug(a.key or stem)
+    if not base:
+        base = "sonido"
+    if base[0].isdigit() and not a.key:
+        base = "s" + base
+    base = base[:24]
+
+    with open(pkg, encoding="utf-8") as f:
+        lua = f.read()
+    used_keys = {k.lower() for k in re.findall(r'data\["([^"]+)"\]\s*=', lua)}
+    used_keys |= {k.lower() for k in re.findall(r'\["cmd\d+"\]\s*=\s*"([^"]+)"', lua)}
+    used_texts = set(re.findall(r'\["text"\]\s*=\s*"([^"]*)"', lua))
+    used_files = {n.lower() for n in os.listdir(sounds)}
+
+    key, n = base, 2
+    while (key in used_keys or key in RESERVED
+           or "* %s *" % key in used_texts
+           or any(key + e in used_files for e in PLAYABLE)):
+        key, n = "%s%d" % (base, n), n + 1
+    text = "* %s *" % key
+
+    probe = duration(a.src)
+    if probe is None:
+        return out(status="error", reason="not a readable audio file", name=a.name)
+
+    convert = ext not in PLAYABLE or probe > MAX_SECONDS
+    out_ext = ".mp3" if convert else ext
+    dest_name = key + out_ext
+    dest = os.path.join(sounds, dest_name)
+
+    if not a.dry_run:
+        if convert:
+            cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", a.src, "-vn",
+                   "-t", str(MAX_SECONDS), "-ac", "2", "-ar", "44100",
+                   "-codec:a", "libmp3lame", "-b:a", "128k", dest]
+            r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+            if r.returncode != 0:
+                return out(status="error", reason="ffmpeg failed: " + r.stderr[-300:], name=a.name)
+        else:
+            shutil.copyfile(a.src, dest)
+
+        entry = (
+            'data["%s"] = {\n'
+            '\t["text"] =\t\t"%s",\n'
+            '\t["AllianceEnemyText"] = \t"",\n'
+            '\t["HordeEnemyText"] = \t\t"",\n'
+            '\t["file"] = dir.."%s",\n'
+            '};\n' % (key, text, dest_name))
+        with open(pkg, "a", encoding="utf-8", newline="\n") as f:
+            if not lua.endswith("\n"):
+                f.write("\n")
+            f.write(entry)
+
+        if a.drive_id:
+            manifest.setdefault("imported", {})[a.drive_id] = {
+                "name": a.name,
+                "key": key,
+                "file": dest_name,
+                "uploader": a.uploader,
+                "imported_at": datetime.date.today().isoformat(),
+            }
+            with open(manifest_path, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(manifest, f, indent=2, ensure_ascii=False)
+                f.write("\n")
+
+    notes = []
+    if convert:
+        notes.append("converted to mp3" + (" and trimmed to %ds" % MAX_SECONDS if probe > MAX_SECONDS else ""))
+    if key != base:
+        notes.append("key %s was taken, used %s" % (base, key))
+    out(status="added", name=a.name, key=key, file=dest_name, text=text,
+        seconds=round(probe, 1), notes=notes, dry_run=a.dry_run)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

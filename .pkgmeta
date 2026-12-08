@@ -4,3 +4,5 @@ ignore:
   - nopatch
   - README.md
   - .github
+  - tools
+  - .claude
