@@ -104,12 +104,13 @@ function Find-WowRoots {
     return ,$roots
 }
 
-function Ask-WowFolder {
-    if ($env:KEKW_QUIET) { return $null }
+function Ask-WowFolder([string]$start) {
+    if ($env:KEKW_QUIET) { return $start }   # testing: take the detected folder
     $dlg = New-Object System.Windows.Forms.FolderBrowserDialog
-    $dlg.Description = "Could not find World of Warcraft. Please pick your 'World of Warcraft' folder.`n" +
-                       "No encuentro World of Warcraft. Elige tu carpeta 'World of Warcraft'."
+    $dlg.Description = "Pick your 'World of Warcraft' folder (the one with _retail_ inside), then click OK.`n" +
+                       "Elige tu carpeta 'World of Warcraft' (la que tiene _retail_ dentro) y pulsa Aceptar."
     $dlg.ShowNewFolderButton = $false
+    if ($start) { $dlg.SelectedPath = $start }
     $owner = New-Object System.Windows.Forms.Form
     $owner.TopMost = $true
     $ok = $dlg.ShowDialog($owner)
@@ -134,17 +135,20 @@ try {
 
     # --- Find WoW -----------------------------------------------------
     Say 'Looking for World of Warcraft...' 'Buscando World of Warcraft...'
-    $roots = Find-WowRoots
-    if ($roots.Count -eq 0) {
-        $picked = Ask-WowFolder
-        if (-not $picked) { throw "No folder chosen. Nothing was installed.`nNo elegiste carpeta. No se instaló nada." }
-        $root = Get-WowRoot $picked
-        if (-not $root) {
-            throw "That folder doesn't look like World of Warcraft (no _retail_ folder inside):`n$picked`n`n" +
-                  "Esa carpeta no parece World of Warcraft (no tiene la carpeta _retail_ dentro)."
-        }
-        $roots = @($root)
+    # Always let the person choose; pre-select the folder we found, if any.
+    $found = Find-WowRoots
+    if ($found.Count -gt 0) { Say "  found: $($found[0])" 'encontrado' }
+    Say 'Choose your World of Warcraft folder in the window that opens.' 'Elige tu carpeta de World of Warcraft en la ventana que se abre.'
+    $start = $null
+    if ($found.Count -gt 0) { $start = $found[0] }
+    $picked = Ask-WowFolder $start
+    if (-not $picked) { throw "No folder chosen. Nothing was installed.`nNo elegiste carpeta. No se instaló nada." }
+    $root = Get-WowRoot $picked
+    if (-not $root) {
+        throw "That folder doesn't look like World of Warcraft (no _retail_ folder inside):`n$picked`n`n" +
+              "Esa carpeta no parece World of Warcraft (no tiene la carpeta _retail_ dentro)."
     }
+    $roots = @($root)
     $targets = @()
     foreach ($r in $roots) {
         foreach ($f in $Flavors) {
@@ -152,7 +156,7 @@ try {
             if (Test-Path -LiteralPath $fd -PathType Container) { $targets += (Join-Path $fd 'Interface\AddOns') }
         }
     }
-    foreach ($t in $targets) { Say "  found: $t" }
+    foreach ($t in $targets) { Say "  AddOns: $t" }
 
     # --- Download the latest release ---------------------------------
     Say 'Downloading the newest version...' 'Descargando la versión más nueva...'

@@ -7,12 +7,12 @@
 2. Double-click `KekwInstaller.bat`.
    Windows may show a blue box saying "Windows protected your PC". Click **More info**, then **Run anyway**.
    (It shows this for any small program that isn't from a big company. The file is plain text: you can open it in Notepad to see exactly what it does.)
-3. It finds World of Warcraft by itself, downloads the newest KekwSoundBoard and installs it. If it can't find WoW, it asks you to pick your `World of Warcraft` folder.
+3. A window asks you to pick your `World of Warcraft` folder (the one with `_retail_` inside). It's usually already selected: just click **OK**. It then downloads the newest KekwSoundBoard and installs it.
 4. A box tells you when it's done. If WoW was open, close it and open it again.
 
 To update later, just double-click `KekwInstaller.bat` again.
 
-**En español:** descarga `KekwInstaller.bat` (si el navegador avisa, pulsa **Conservar**), haz doble clic y, si sale "Windows protegió su PC", pulsa **Más información** y luego **Ejecutar de todas formas**. Para actualizar, vuelve a abrirlo.
+**En español:** descarga `KekwInstaller.bat` (si el navegador avisa, pulsa **Conservar**), haz doble clic, elige tu carpeta `World of Warcraft` (normalmente ya viene marcada, pulsa **Aceptar**) y, si sale "Windows protegió su PC", pulsa **Más información** y luego **Ejecutar de todas formas**. Para actualizar, vuelve a abrirlo.
 
 ## Other way: WowUp
 
