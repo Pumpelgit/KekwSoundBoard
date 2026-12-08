@@ -39,7 +39,7 @@ Field rules:
 
 ## Steps
 
-Shortcut: `python3 -I tools/import_sound.py --repo . --src <file> --name <name> [--key <key>]` does steps 2 to 4 (copy or convert, conflict checks, append entry). For sounds friends drop in the shared Google Drive folder, use the `import-drive-sounds` skill instead.
+Shortcut: `python3 -I tools/import_sound.py --repo . --src <file> --name <name> --key <short key> [--long keep|trim]` does steps 2 to 4 (keys max 8 characters; clips over 15 s need `--long`, ask the user first) (copy or convert, conflict checks, append entry). For sounds friends drop in the shared Google Drive folder, use the `import-drive-sounds` skill instead.
 
 
 1. **Gather** from the user: the audio file (path or URL), the key/command, the `text`, and optionally `msg`, `emote`, nsfw. Propose defaults from the file name if they don't specify; ask only for what you can't infer.

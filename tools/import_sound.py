@@ -7,9 +7,11 @@ so later runs skip it.
 
 Usage:
   python3 -I tools/import_sound.py --repo . --src /path/blob.mp3 --name "Original Name.mp3" \
-      [--drive-id ID] [--uploader "Friend"] [--key custom] [--dry-run]
+      [--drive-id ID] [--uploader "Friend"] [--key custom] [--long keep|trim] [--dry-run]
 
-Prints one JSON line with the result: {"status": "added"|"skipped"|"error", ...}.
+Prints one JSON line with the result: {"status": "added"|"skipped"|"too_long"|"error", ...}.
+Clips over 15 s are not imported unless --long says what to do (ask the user first).
+Keys are kept short: at most 8 characters.
 """
 import argparse
 import datetime
@@ -23,6 +25,7 @@ import unicodedata
 
 PLAYABLE = {".mp3", ".ogg", ".wav"}
 MAX_SECONDS = 15
+MAX_KEY = 8
 # Common built-in WoW slash commands; the addon also skips taken commands at runtime.
 RESERVED = {
     "dance", "roar", "cheer", "laugh", "lol", "flex", "sit", "sleep", "kneel", "wave",
@@ -62,6 +65,7 @@ def main():
     ap.add_argument("--key")
     ap.add_argument("--drive-id")
     ap.add_argument("--uploader", default="")
+    ap.add_argument("--long", choices=["keep", "trim"])
     ap.add_argument("--dry-run", action="store_true")
     a = ap.parse_args()
 
@@ -85,7 +89,7 @@ def main():
         base = "sonido"
     if base[0].isdigit() and not a.key:
         base = "s" + base
-    base = base[:24]
+    base = base[:MAX_KEY]
 
     with open(pkg, encoding="utf-8") as f:
         lua = f.read()
@@ -98,14 +102,17 @@ def main():
     while (key in used_keys or key in RESERVED
            or "* %s *" % key in used_texts
            or any(key + e in used_files for e in PLAYABLE)):
-        key, n = "%s%d" % (base, n), n + 1
+        key, n = "%s%d" % (base[:MAX_KEY - len(str(n))], n), n + 1
     text = "* %s *" % key
 
     probe = duration(a.src)
     if probe is None:
         return out(status="error", reason="not a readable audio file", name=a.name)
 
-    convert = ext not in PLAYABLE or probe > MAX_SECONDS
+    if probe > MAX_SECONDS and not a.long:
+        return out(status="too_long", name=a.name, seconds=round(probe, 1), key=key)
+    trim = probe > MAX_SECONDS and a.long == "trim"
+    convert = ext not in PLAYABLE or trim
     out_ext = ".mp3" if convert else ext
     dest_name = key + out_ext
     dest = os.path.join(sounds, dest_name)
@@ -113,7 +120,7 @@ def main():
     if not a.dry_run:
         if convert:
             cmd = ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", a.src, "-vn",
-                   "-t", str(MAX_SECONDS), "-ac", "2", "-ar", "44100",
+                   *(["-t", str(MAX_SECONDS)] if trim else []), "-ac", "2", "-ar", "44100",
                    "-codec:a", "libmp3lame", "-b:a", "128k", dest]
             r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
             if r.returncode != 0:
@@ -147,7 +154,7 @@ def main():
 
     notes = []
     if convert:
-        notes.append("converted to mp3" + (" and trimmed to %ds" % MAX_SECONDS if probe > MAX_SECONDS else ""))
+        notes.append("converted to mp3" + (" and trimmed to %ds" % MAX_SECONDS if trim else ""))
     if key != base:
         notes.append("key %s was taken, used %s" % (base, key))
     out(status="added", name=a.name, key=key, file=dest_name, text=text,
