@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Sonidos nuevos de amigos: /peru, /max  
+- Sonidos nuevos de amigos: /peru, /max, /cena  
 
 ## [v2.1.0](https://github.com/Pumpelgit/KekwSoundBoard/tree/v2.1.0) (2026-12-06)
 [Full Changelog](https://github.com/Pumpelgit/KekwSoundBoard/compare/v2.0.1...v2.1.0) [Previous Releases](https://github.com/Pumpelgit/KekwSoundBoard/releases)

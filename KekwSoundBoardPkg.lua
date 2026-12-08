@@ -3985,3 +3985,9 @@ data["max"] = {
 	["HordeEnemyText"] = 		"",
 	["file"] = dir.."max.mp3",
 };
+data["cena"] = {
+	["text"] =		"* cena *",
+	["AllianceEnemyText"] = 	"",
+	["HordeEnemyText"] = 		"",
+	["file"] = dir.."cena.mp3",
+};
